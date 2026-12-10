@@ -47,6 +47,8 @@ typedef struct {
 #define OSK_ACT_ALPHA  6      // next opacity level
 #define OSK_ACT_SHOT   7      // a screenshot, through ScreenshotDxe
 #define OSK_ACT_SIZE   8      // next keyboard size
+#define OSK_ACT_CTRL   9      // Ctrl for the next key
+#define OSK_ACT_ALT    10     // Alt for the next key
 
 //
 // Opacity levels, out of 256.  Labels are always drawn opaque.
@@ -109,6 +111,8 @@ extern OSK_PLACE  mOskPlace[OSK_MAX_KEYS];
 extern UINTN      mOskPlaceCount;
 extern BOOLEAN    mOskShift;
 extern BOOLEAN    mOskCaps;
+extern BOOLEAN    mOskCtrl;
+extern BOOLEAN    mOskAlt;
 extern INTN       mOskPressed;      // index into mOskPlace, or -1
 extern BOOLEAN    mOskFloating;     // as laid out now
 extern UINTN      mOskAlphaLevel;   // 0 .. OSK_ALPHA_LEVELS - 1
