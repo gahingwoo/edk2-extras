@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # Build and check the Simplified Chinese (zh-Hans) glyph subset that
-# Silicon/Rockchip/Drivers/ZhHansFontDxe installs into the HII database.
+# ExtrasPkg/Drivers/ZhHansFontDxe installs into the HII database.
 #
 # EDK2's own HII font (GraphicsConsoleDxe's LaffStd) covers ASCII, Latin-1,
 # box drawing and four arrows, nothing more.  A CJK string drawn with it comes
@@ -9,21 +9,31 @@
 # but only for the characters our zh-Hans strings actually use, so the cost in
 # the FV is a few KiB instead of a whole CJK font.
 #
-# The glyph list is derived from the strings, never maintained by hand:
+# The glyph list is derived from the strings, never maintained by hand.
+# The strings are those of this repository and of each platform tree named
+# with --root (repeatable):
 #
-#   - every .uni file in this repository (git ls-files), and
-#   - the added lines of every patches/*.patch that touches a .uni file
-#     (the TianoCore menus are translated through those patches).
+#   - every .uni file in the tree (git ls-files, third_party/ excluded), and
+#   - the added lines of every <root>/patches/*.patch that touches a .uni
+#     file (a platform translates the TianoCore menus through such patches).
+#
+# The glyph table is shared by every platform that uses ExtrasPkg, so
+# generate keeps the glyphs already in it and adds the ones the given trees
+# need; --prune drops the ones they do not use.  Only prune with every
+# platform's tree on the command line.
 #
 # Usage:
-#   gen-zh-hans-font.py check [--edk2 DIR]
+#   gen-zh-hans-font.py check [--root DIR]... [--edk2 DIR] [--exact]
 #       Fail if a zh-Hans string uses a character that has no glyph, if a
 #       wide character is not bracketed by \wide ... \narrow, or if a .uni
 #       file that defines zh-Hans leaves a string untranslated.  With --edk2
-#       (default third_party/edk2 when it exists) the patched TianoCore .uni
-#       files are checked in full as well.  Needs no network and no font.
+#       (default <root>/third_party/edk2 of the first --root, when it exists)
+#       the patched TianoCore .uni files are checked in full as well.  With
+#       --exact, glyphs no string uses are an error too.  Needs no network
+#       and no font.
 #
-#   gen-zh-hans-font.py generate [--hex FILE]
+#   gen-zh-hans-font.py generate [--root DIR]... [--edk2 DIR] [--hex FILE]
+#                                [--prune]
 #       Rewrite ZhHansGlyphs.c.  FILE is GNU Unifont's .hex(.gz) build; when
 #       omitted it is downloaded from UNIFONT_URL and its SHA-256 checked.
 #
@@ -41,7 +51,7 @@
 # with the GNU font embedding exception (since Unifont 13.0.04).  Its CJK
 # ideographs are the Wen Quan Yi glyphs, which follow mainland (G-source)
 # shapes, so they are the right ones for zh-Hans.  The generated subset keeps
-# that licence; see Silicon/Rockchip/Drivers/ZhHansFontDxe/OFL-1.1.txt.
+# that licence; see ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt.
 #
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 #
@@ -68,9 +78,10 @@ UNIFONT_COPYRIGHT = (
 
 LANG = "zh-Hans"
 
+# This repository (edk2-extras); the glyph table lives here.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GLYPH_FILE = os.path.join(ROOT, "Silicon", "Rockchip", "Drivers",
-                          "ZhHansFontDxe", "ZhHansGlyphs.c")
+GLYPH_FILE = os.path.join(ROOT, "ExtrasPkg", "Drivers", "ZhHansFontDxe",
+                          "ZhHansGlyphs.c")
 
 # EFI_GLYPH_HEIGHT is 19 rows; Unifont glyphs are 16.  One blank row on top
 # puts Unifont's baseline (under its row 13) on LaffStd's (under row 14), so
@@ -189,17 +200,19 @@ def width_errors(text):
 # Collecting the strings
 # --------------------------------------------------------------------------
 
-def repo_uni_files():
-    out = subprocess.run(["git", "-C", ROOT, "ls-files", "*.uni"],
+def repo_uni_files(root):
+    out = subprocess.run(["git", "-C", root, "ls-files", "*.uni"],
                          check=True, capture_output=True, text=True).stdout
-    return [os.path.join(ROOT, p) for p in out.split()
+    return [os.path.join(root, p) for p in out.split()
             if not p.startswith("third_party/")]
 
 
-def patch_uni_hunks():
-    """{patch-relative .uni path: [added lines]} over all patches/*.patch."""
+def patch_uni_hunks(root):
+    """{patch-relative .uni path: [added lines]} over <root>/patches/*.patch."""
     hunks = {}
-    pdir = os.path.join(ROOT, "patches")
+    pdir = os.path.join(root, "patches")
+    if not os.path.isdir(pdir):
+        return hunks
     for name in sorted(os.listdir(pdir)):
         if not name.endswith(".patch"):
             continue
@@ -220,7 +233,7 @@ def read_lines(path):
         return f.read().splitlines()
 
 
-def collect(edk2):
+def collect(roots, edk2):
     """
     Return (sources, problems): sources is a list of (label, name, decoded
     zh-Hans text); problems a list of error strings.
@@ -263,10 +276,14 @@ def collect(edk2):
                 problems.append("%s: #langdef zh-Hans: %s" % (label, err))
             sources.append((label, "#langdef", decoded))
 
-    for path in repo_uni_files():
-        check_file(os.path.relpath(path, ROOT), read_lines(path), True)
+    hunks = {}
+    for root in roots:
+        for path in repo_uni_files(root):
+            check_file(os.path.relpath(path, root), read_lines(path), True)
+        for target, added in patch_uni_hunks(root).items():
+            hunks.setdefault(target, []).extend(added)
 
-    for target, added in sorted(patch_uni_hunks().items()):
+    for target, added in sorted(hunks.items()):
         full_path = os.path.join(edk2, target) if edk2 else None
         if full_path and os.path.isfile(full_path):
             check_file("edk2/" + target, read_lines(full_path), True)
@@ -401,19 +418,26 @@ def wrap(text):
 
 # --------------------------------------------------------------------------
 
-def default_edk2():
-    path = os.path.join(ROOT, "third_party", "edk2")
-    return path if os.path.isdir(os.path.join(path, "MdeModulePkg")) else None
+def default_edk2(roots):
+    for root in roots[:1]:
+        path = os.path.join(root, "third_party", "edk2")
+        if os.path.isdir(os.path.join(path, "MdeModulePkg")):
+            return path
+    return None
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
-    c.add_argument("--edk2", default=default_edk2())
+    c.add_argument("--root", action="append", default=[])
+    c.add_argument("--edk2")
+    c.add_argument("--exact", action="store_true")
     g = sub.add_parser("generate")
+    g.add_argument("--root", action="append", default=[])
+    g.add_argument("--edk2")
     g.add_argument("--hex")
-    g.add_argument("--edk2", default=default_edk2())
+    g.add_argument("--prune", action="store_true")
     w = sub.add_parser("wrap")
     w.add_argument("text")
     args = ap.parse_args()
@@ -422,13 +446,18 @@ def main():
         print(wrap(args.text))
         return 0
 
-    sources, problems = collect(args.edk2)
+    roots = [os.path.abspath(r) for r in args.root]
+    edk2 = args.edk2 or default_edk2(roots)
+    roots = [ROOT] + [r for r in roots if r != ROOT]
+    sources, problems = collect(roots, edk2)
     chars = wide_chars(sources)
 
     if args.cmd == "generate":
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
+        if not args.prune:
+            chars = sorted(set(chars) | {chr(c) for c in glyphs_in_file()})
         write_glyph_file(chars, load_unifont(args.hex))
         print("%s: %d glyphs (%d bytes of EFI_WIDE_GLYPH)"
               % (os.path.relpath(GLYPH_FILE, ROOT), len(chars), len(chars) * 44))
@@ -441,8 +470,9 @@ def main():
                             "generate)" % (ord(c), c,
                                            os.path.relpath(GLYPH_FILE, ROOT)))
     unused = have - {ord(c) for c in chars}
-    if unused:
-        problems.append("%d glyphs in %s are no longer used (run generate): %s"
+    if unused and args.exact:
+        problems.append("%d glyphs in %s are no longer used (run generate "
+                        "--prune): %s"
                         % (len(unused), os.path.relpath(GLYPH_FILE, ROOT),
                            " ".join("U+%04X" % u for u in sorted(unused))))
     if problems:
@@ -451,6 +481,9 @@ def main():
         return 1
     print("zh-Hans check: %d strings, %d distinct wide characters, all drawn"
           % (len(sources), len(chars)))
+    if unused:
+        print("zh-Hans check: %d glyphs not used by these trees (other "
+              "platforms may use them)" % len(unused))
     return 0
 
 
