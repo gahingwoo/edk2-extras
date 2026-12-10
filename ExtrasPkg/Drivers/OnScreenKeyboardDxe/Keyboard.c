@@ -842,6 +842,14 @@ OskLayout (
   //
   // sized from the docked rows, so that it does not change with the mode
   ToggleH   = MAX (MAX (MIN (ScreenH / 15, 4 * MAX (ScreenW / ROW_UNITS, 4)), 20) * 4 / 5, 24);
+  //
+  // Small panels have few pixels per millimetre: on a 3.1 inch 800x480
+  // screen the rule above gives 25 pixels, about 2 mm, too small to hit
+  // with a finger. Give them at least a seventh of the short side.
+  //
+  if (MIN (ScreenW, ScreenH) < 600) {
+    ToggleH = MAX (ToggleH, MIN (ScreenW, ScreenH) / 7);
+  }
   Margin    = MAX (ScreenW / 32, 40);
   Toggle->W = (INT32)(ToggleH * 3 / 2);
   Toggle->H = (INT32)ToggleH;
