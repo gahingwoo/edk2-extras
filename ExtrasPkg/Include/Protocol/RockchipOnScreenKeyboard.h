@@ -66,9 +66,27 @@ BOOLEAN
   IN UINTN                                 Fingers
   );
 
+/**
+  Open the keyboard when it is closed, close it when it is open: for a
+  gesture of the touch screen driver that works wherever the toggle key is
+  hard to hit or drawn over (GRUB, Ventoy).
+
+  @return  TRUE when the keyboard is open now.
+**/
+typedef
+BOOLEAN
+(EFIAPI *ROCKCHIP_OSK_TOGGLE)(
+  IN ROCKCHIP_ON_SCREEN_KEYBOARD_PROTOCOL  *This
+  );
+
+//
+// Toggle was added at the end; a driver built with the older header never
+// calls it.
+//
 struct _ROCKCHIP_ON_SCREEN_KEYBOARD_PROTOCOL {
   ROCKCHIP_OSK_ADD_TOUCH_SCREEN    AddTouchScreen;
   ROCKCHIP_OSK_TOUCH               Touch;
+  ROCKCHIP_OSK_TOGGLE              Toggle;
 };
 
 extern EFI_GUID  gRockchipOnScreenKeyboardProtocolGuid;

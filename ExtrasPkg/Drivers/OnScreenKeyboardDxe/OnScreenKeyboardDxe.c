@@ -12,6 +12,8 @@
  *  key with a keyboard drawn on it sits near the top right corner of the
  *  picture.  A tap or a click on it opens the keyboard; Hide on the
  *  keyboard closes it.  With no pointer device nothing is drawn at all.
+ *  A touch screen driver may also open and close it on a gesture of its
+ *  own (ROCKCHIP_ON_SCREEN_KEYBOARD_PROTOCOL.Toggle).
  *
  *  Where the input comes from:
  *
@@ -36,8 +38,17 @@
  *
  *  A key is pressed when the finger or the button comes up, on the key it
  *  came up on (sliding off a key cancels it).  Backspace, Delete, Space and
- *  the arrows repeat while held.  Shift applies to the next key; Caps
- *  stays.
+ *  the arrows repeat while held.  Shift, Ctrl and Alt apply to the next
+ *  key; Caps stays.
+ *
+ *  A key typed with Ctrl or Alt is what a USB keyboard gives (UsbKbDxe):
+ *  through Simple Text Input Ex the key with KeyShiftState saying which
+ *  modifiers were down (Ctrl+U: 'u' and EFI_LEFT_CONTROL_PRESSED), through
+ *  Simple Text Input, which has no shift state, Ctrl+letter as its control
+ *  character (Ctrl+U: 0x15).  GRUB reads either way and turns both into
+ *  its Ctrl+u; through the plain protocol Ctrl+H, I, J and M are
+ *  Backspace, Tab, newline and Enter, which is how GRUB 2.04 reads them
+ *  there too.
  *
  *  The controls are icons at the right end of a bar along the top of the
  *  keyboard, always in the same place: float or dock, opacity, move and
@@ -158,7 +169,7 @@ STATIC BOOLEAN          mPolling;
 STATIC UINTN            mTicks;
 STATIC EFI_IMAGE_START  mOriginalStartImage;
 
-STATIC EFI_INPUT_KEY  mQueue[KEY_QUEUE_SIZE];
+STATIC EFI_KEY_DATA   mQueue[KEY_QUEUE_SIZE];
 STATIC UINTN          mQueueHead;
 STATIC UINTN          mQueueCount;
 STATIC OSK_NOTIFY     mNotify[MAX_NOTIFY];
@@ -221,6 +232,53 @@ OskStartPolling (
 // Keys out
 //
 
+/**
+  A key, with the modifiers held for it (EFI_*_PRESSED, 0 for none).
+**/
+STATIC
+VOID
+OskQueueKeyShift (
+  IN UINT16  ScanCode,
+  IN CHAR16  UnicodeChar,
+  IN UINT32  Shift
+  )
+{
+  EFI_KEY_DATA  KeyData;
+  UINTN         Index;
+  UINT32        Want;
+
+  ZeroMem (&KeyData, sizeof (KeyData));
+  KeyData.Key.ScanCode    = ScanCode;
+  KeyData.Key.UnicodeChar = UnicodeChar;
+  if (Shift != 0) {
+    KeyData.KeyState.KeyShiftState = EFI_SHIFT_STATE_VALID | Shift;
+  }
+
+  if (mQueueCount < KEY_QUEUE_SIZE) {
+    Index         = (mQueueHead + mQueueCount) % KEY_QUEUE_SIZE;
+    mQueue[Index] = KeyData;
+    mQueueCount++;
+  }
+
+  //
+  // A notification registered with no shift state is for the key however
+  // it is typed; one with a shift state wants exactly that state, as
+  // UsbKbDxe matches them.
+  //
+  for (Index = 0; Index < MAX_NOTIFY; Index++) {
+    Want = mNotify[Index].Key.KeyState.KeyShiftState & ~EFI_SHIFT_STATE_VALID;
+    if (mNotify[Index].Used &&
+        (mNotify[Index].Key.Key.ScanCode == ScanCode) &&
+        (mNotify[Index].Key.Key.UnicodeChar == UnicodeChar) &&
+        ((Want == 0) || (Want == Shift)))
+    {
+      mNotify[Index].Function (&KeyData);
+    }
+  }
+
+  gBS->SignalEvent (mWaitEvent);
+}
+
 STATIC
 VOID
 OskQueueKey (
@@ -228,31 +286,7 @@ OskQueueKey (
   IN CHAR16  UnicodeChar
   )
 {
-  EFI_KEY_DATA  KeyData;
-  UINTN         Index;
-
-  if (mQueueCount < KEY_QUEUE_SIZE) {
-    Index                     = (mQueueHead + mQueueCount) % KEY_QUEUE_SIZE;
-    mQueue[Index].ScanCode    = ScanCode;
-    mQueue[Index].UnicodeChar = UnicodeChar;
-    mQueueCount++;
-  }
-
-  ZeroMem (&KeyData, sizeof (KeyData));
-  KeyData.Key.ScanCode    = ScanCode;
-  KeyData.Key.UnicodeChar = UnicodeChar;
-
-  for (Index = 0; Index < MAX_NOTIFY; Index++) {
-    if (mNotify[Index].Used &&
-        (mNotify[Index].Key.Key.ScanCode == ScanCode) &&
-        (mNotify[Index].Key.Key.UnicodeChar == UnicodeChar) &&
-        ((mNotify[Index].Key.KeyState.KeyShiftState & ~EFI_SHIFT_STATE_VALID) == 0))
-    {
-      mNotify[Index].Function (&KeyData);
-    }
-  }
-
-  gBS->SignalEvent (mWaitEvent);
+  OskQueueKeyShift (ScanCode, UnicodeChar, 0);
 }
 
 STATIC
@@ -270,17 +304,11 @@ OskReset (
 
 STATIC
 EFI_STATUS
-EFIAPI
-OskReadKeyStroke (
-  IN  EFI_SIMPLE_TEXT_INPUT_PROTOCOL  *This,
-  OUT EFI_INPUT_KEY                   *Key
+OskDequeue (
+  OUT EFI_KEY_DATA  *KeyData
   )
 {
   EFI_TPL  Tpl;
-
-  if (Key == NULL) {
-    return EFI_INVALID_PARAMETER;
-  }
 
   Tpl = gBS->RaiseTPL (TPL_NOTIFY);
   if (mQueueCount == 0) {
@@ -288,11 +316,49 @@ OskReadKeyStroke (
     return EFI_NOT_READY;
   }
 
-  *Key       = mQueue[mQueueHead];
+  *KeyData   = mQueue[mQueueHead];
   mQueueHead = (mQueueHead + 1) % KEY_QUEUE_SIZE;
   mQueueCount--;
   gBS->RestoreTPL (Tpl);
 
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+OskReadKeyStroke (
+  IN  EFI_SIMPLE_TEXT_INPUT_PROTOCOL  *This,
+  OUT EFI_INPUT_KEY                   *Key
+  )
+{
+  EFI_STATUS    Status;
+  EFI_KEY_DATA  KeyData;
+  CHAR16        C;
+
+  if (Key == NULL) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  Status = OskDequeue (&KeyData);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  //
+  // No shift state here: Ctrl+letter becomes its control character, as
+  // UsbKbDxe's ReadKeyStroke does.
+  //
+  C = KeyData.Key.UnicodeChar;
+  if ((KeyData.KeyState.KeyShiftState & (EFI_LEFT_CONTROL_PRESSED | EFI_RIGHT_CONTROL_PRESSED)) != 0) {
+    if ((C >= L'a') && (C <= L'z')) {
+      KeyData.Key.UnicodeChar = (CHAR16)(C - L'a' + 1);
+    } else if ((C >= L'A') && (C <= L'Z')) {
+      KeyData.Key.UnicodeChar = (CHAR16)(C - L'A' + 1);
+    }
+  }
+
+  *Key = KeyData.Key;
   return EFI_SUCCESS;
 }
 
@@ -332,8 +398,7 @@ OskReadKeyStrokeEx (
     return EFI_INVALID_PARAMETER;
   }
 
-  ZeroMem (KeyData, sizeof (*KeyData));
-  return OskReadKeyStroke (NULL, &KeyData->Key);
+  return OskDequeue (KeyData);
 }
 
 STATIC
@@ -524,6 +589,8 @@ OskSetOpen (
 {
   mOpen       = Open;
   mOskShift   = FALSE;
+  mOskCtrl    = FALSE;
+  mOskAlt     = FALSE;
   mOskPressed = -1;
   if (Open) {
     //
@@ -576,6 +643,7 @@ OskActivate (
   CONST OSK_KEY                 *Key;
   CHAR16                        Char;
   BOOLEAN                       Shifted;
+  UINT32                        Shift;
   ROCKCHIP_SCREENSHOT_PROTOCOL  *Screenshot;
 
   if ((Index < 0) || ((UINTN)Index >= mOskPlaceCount)) {
@@ -597,12 +665,45 @@ OskActivate (
         }
       }
 
-      OskQueueKey (Key->ScanCode, Char);
+      Shift = 0;
       if (mOskShift) {
+        Shift |= EFI_LEFT_SHIFT_PRESSED;
+      }
+
+      if (mOskCtrl) {
+        Shift |= EFI_LEFT_CONTROL_PRESSED;
+      }
+
+      if (mOskAlt) {
+        Shift |= EFI_LEFT_ALT_PRESSED;
+      }
+
+      //
+      // Ctrl+letter: the letter, lower case unless Shift is down too, as
+      // a keyboard sends it; ReadKeyStroke makes it the control character.
+      //
+      if (mOskCtrl && !mOskShift && (Char >= L'A') && (Char <= L'Z')) {
+        Char = (CHAR16)(Char - L'A' + L'a');
+      }
+
+      OskQueueKeyShift (Key->ScanCode, Char, Shift);
+      if (mOskShift || mOskCtrl || mOskAlt) {
         mOskShift = FALSE;
+        mOskCtrl  = FALSE;
+        mOskAlt   = FALSE;
         OskOverlayKeyboardChanged (-1);
       }
 
+      break;
+
+    case OSK_ACT_CTRL:
+      mOskCtrl = (BOOLEAN)!mOskCtrl;
+      OskOverlayKeyboardChanged (-1);
+      break;
+
+    case OSK_ACT_ALT:
+      mOskAlt = (BOOLEAN)!mOskAlt;
+      OskOverlayKeyboardChanged (-1);
       break;
 
     case OSK_ACT_SHIFT:
@@ -986,9 +1087,30 @@ OskTouch (
   return TRUE;
 }
 
+STATIC
+BOOLEAN
+EFIAPI
+OskToggle (
+  IN ROCKCHIP_ON_SCREEN_KEYBOARD_PROTOCOL  *This
+  )
+{
+  EFI_TPL  Tpl;
+
+  if (mOskGone || !OskHavePointer ()) {
+    return FALSE;
+  }
+
+  Tpl = gBS->RaiseTPL (TPL_CALLBACK);
+  OskSetOpen ((BOOLEAN)!mOpen);
+  gBS->RestoreTPL (Tpl);
+  DEBUG ((DEBUG_INFO, "OnScreenKeyboard: %a by gesture\n", mOpen ? "opened" : "closed"));
+  return mOpen;
+}
+
 STATIC ROCKCHIP_ON_SCREEN_KEYBOARD_PROTOCOL  mOskProtocol = {
   OskAddTouchScreen,
-  OskTouch
+  OskTouch,
+  OskToggle
 };
 
 //

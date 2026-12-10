@@ -4,7 +4,9 @@
  *
  *  A plain US PC layout in six rows, 15 letter keys wide.  Shift gives the
  *  second character of every key, so all printable ASCII is there without a
- *  separate symbols page.  The labels are the firmware's own font (the
+ *  separate symbols page.  Shift, Ctrl and Alt apply to the next key, so
+ *  Ctrl then U is Ctrl+U (GRUB's and Ventoy's hot keys) and Ctrl, Alt, Del
+ *  is Ctrl+Alt+Del.  The labels are the firmware's own font (the
  *  narrow glyphs GraphicsConsole registers with HII), scaled up by whole
  *  pixels on big screens.
  *
@@ -127,9 +129,11 @@ STATIC CONST OSK_KEY  mRow4[] = {
 };
 
 STATIC CONST OSK_KEY  mRow5[] = {
-  SCN (6, SCAN_HOME,      L"Home", NULL, FALSE),
-  SCN (6, SCAN_END,       L"End",  NULL, FALSE),
-  CTL (28, L' ', L"", TRUE),
+  ACT (5, OSK_ACT_CTRL, L"Ctrl"),
+  ACT (5, OSK_ACT_ALT,  L"Alt"),
+  SCN (4, SCAN_HOME,      L"Home", NULL, FALSE),
+  SCN (4, SCAN_END,       L"End",  NULL, FALSE),
+  CTL (22, L' ', L"", TRUE),
   SCN (4, SCAN_PAGE_UP,   L"PgUp", NULL, TRUE),
   SCN (4, SCAN_PAGE_DOWN, L"PgDn", NULL, TRUE),
   SCN (4, SCAN_LEFT,      mArrowLeft,  L"<", TRUE),
@@ -258,6 +262,8 @@ OSK_PLACE  mOskPlace[OSK_MAX_KEYS];
 UINTN      mOskPlaceCount;
 BOOLEAN    mOskShift;
 BOOLEAN    mOskCaps;
+BOOLEAN    mOskCtrl;
+BOOLEAN    mOskAlt;
 INTN       mOskPressed = -1;
 BOOLEAN    mOskFloating;
 UINTN      mOskAlphaLevel;
@@ -929,7 +935,9 @@ OskRenderKey (
   if ((INTN)Index == mOskPressed) {
     Color = &mColorPressed;
   } else if (((Key->Action == OSK_ACT_SHIFT) && mOskShift) ||
-             ((Key->Action == OSK_ACT_CAPS) && mOskCaps))
+             ((Key->Action == OSK_ACT_CAPS) && mOskCaps) ||
+             ((Key->Action == OSK_ACT_CTRL) && mOskCtrl) ||
+             ((Key->Action == OSK_ACT_ALT) && mOskAlt))
   {
     Color = &mColorLatched;
   } else if ((Key->Action != OSK_ACT_KEY) || (Key->Label != NULL)) {
