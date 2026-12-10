@@ -25,7 +25,7 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
-  Silicon/Rockchip/RockchipPkg.dec
+  ExtrasPkg/ExtrasPkg.dec
 
 [LibraryClasses]
   BaseLib

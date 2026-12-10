@@ -76,11 +76,11 @@ extern EFI_GUID  gRockchipOnScreenKeyboardProtocolGuid;
 //
 // Mouse clicks for the setup browser, as text cells.
 //
-// The display engine (patches/0013) cannot tell where a pointer is; the
-// keyboard driver can.  So the keyboard driver installs this protocol, and
-// while the display engine waits for input it calls SetReading (TRUE): a
-// left click off the keyboard then comes to it as the text cell it landed
-// on, instead of as Enter.  At any other time (the Shell, GRUB, the boot
+// The display engine (edk2-rk3576 patches/0013) cannot tell where a
+// pointer is; the keyboard driver can.  So the keyboard driver installs
+// this protocol, and while the display engine waits for input it calls
+// SetReading (TRUE): a left click off the keyboard then comes to it as the
+// text cell it landed on, instead of as Enter.  At any other time (the Shell, GRUB, the boot
 // menu application) a click stays Enter.
 //
 // This is a copy of DISPLAY_POINTER_CLICK_PROTOCOL in
@@ -118,8 +118,9 @@ struct _DISPLAY_POINTER_CLICK_PROTOCOL {
 
 //
 // A middle click: act on what it lands on at once.  The display engine
-// (patches/0014) asks after a click has moved the highlight whether that
-// click was one to act on; TRUE once, then FALSE until the next such click.
+// (edk2-rk3576 patches/0014) asks after a click has moved the highlight
+// whether that click was one to act on; TRUE once, then FALSE until the
+// next such click.
 // A copy of the definition in the patch to FormDisplay.c.
 //
 #define DISPLAY_POINTER_CLICK_ACTIVATE_PROTOCOL_GUID \
@@ -140,8 +141,9 @@ struct _DISPLAY_POINTER_CLICK_ACTIVATE_PROTOCOL {
 
 //
 // The buttons of a USB mouse, the middle one included, which the Simple
-// Pointer state has no room for.  Installed by UsbMouseDxe (patches/0015)
-// on the mouse's handle; a copy of the definition in UsbMouse.h there.
+// Pointer state has no room for.  Installed by UsbMouseDxe (edk2-rk3576
+// patches/0015) on the mouse's handle; a copy of the definition in
+// UsbMouse.h there.
 //
 #define USB_MOUSE_BUTTONS_PROTOCOL_GUID \
   { 0xf77e47f3, 0x6563, 0x4755, { 0x80, 0x25, 0xc8, 0x31, 0x52, 0x1e, 0xb3, 0xcd } }

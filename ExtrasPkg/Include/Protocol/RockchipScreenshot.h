@@ -15,7 +15,7 @@
  *  at TPL_NOTIFY so that it runs before the picture is read, and may come
  *  back after END.
  *
- *  The GUIDs are defined here and not in RockchipPkg.dec; each user makes
+ *  The GUIDs are defined here and not in a .dec file; each user makes
  *  its own EFI_GUID from the macros.
  *
  *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>

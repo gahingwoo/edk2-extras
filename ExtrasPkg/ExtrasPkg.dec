@@ -1,0 +1,27 @@
+## @file
+#  ExtrasPkg: board-independent UEFI drivers shared by the Rockchip ports
+#  (edk2-rk3576 and others).  Nothing in this package touches hardware
+#  directly; the drivers work through GOP, HII and the pointer protocols.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x0001001B
+  PACKAGE_NAME                   = ExtrasPkg
+  PACKAGE_GUID                   = bb8ee031-bf75-4898-884d-567cf2e393c5
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[Protocols]
+  #
+  # The on-screen keyboard as seen by a touch screen driver
+  # (Include/Protocol/RockchipOnScreenKeyboard.h).  The name and the GUID
+  # are the ones the protocol had in RockchipPkg, so that its users build
+  # unchanged.
+  #
+  gRockchipOnScreenKeyboardProtocolGuid = { 0x9f66333f, 0xfa49, 0x4162, { 0x83, 0xa3, 0x69, 0x48, 0x04, 0x1e, 0xad, 0x83 } }
