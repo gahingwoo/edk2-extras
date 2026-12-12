@@ -77,6 +77,8 @@ characters must sit between `\wide` and `\narrow`, and every string of a
 `.uni` file that defines zh-Hans needs a zh-Hans entry (the setup browser
 does not fall back to English).
 
+![The TaishanPi 1M setup front page in Simplified Chinese](docs/imgs/tspi1m-setup-zh-hans.png)
+
 Check a platform tree against the glyph table (CI-friendly, no network):
 
 ```sh
