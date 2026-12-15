@@ -1,0 +1,14 @@
+name: host-tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: On-screen keyboard toggle position (ToggleLayout.h)
+        run: make -C scripts/tests/osk-toggle-host run
