@@ -218,6 +218,20 @@ extern INT32    mOskCursorX;
 extern INT32    mOskCursorY;
 extern UINTN    mOskDirect;         // depth of images that may write the framebuffer themselves
 extern BOOLEAN  mOskGone;           // ExitBootServices has happened
+
+#if !defined (MDEPKG_NDEBUG)
+//
+// USBDBG (DEBUG builds): the Blt replacement's cost since the last call.
+//
+VOID
+OskBltStatsTake (
+  OUT UINT32   *Count,
+  OUT UINT64   *TotalNs,
+  OUT UINT64   *MaxNs,
+  OUT BOOLEAN  *Hooked
+  );
+
+#endif
 extern BOOLEAN  mOskHiddenForShot;  // off the screen while a screenshot is read
 
 extern UINT32   mOskScreenW;

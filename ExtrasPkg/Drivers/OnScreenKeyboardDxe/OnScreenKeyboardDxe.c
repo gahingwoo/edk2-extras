@@ -95,6 +95,7 @@
 #include <Library/DebugLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/TimerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Library/UefiLib.h>
@@ -208,6 +209,29 @@ STATIC BOOLEAN  mUserEdge;         // the docked edge was chosen with the move i
 //
 #define OSK_SIZE_VARIABLE  L"OnScreenKeyboardSize"
 STATIC EFI_GUID  mOskVariableGuid = ON_SCREEN_KEYBOARD_DEVICE_GUID;
+
+#if !defined (MDEPKG_NDEBUG)
+//
+// USBDBG (DEBUG builds): the RK3588 boards' "UsbDebug" UINT32 mask
+// (edk2-rockchip Silicon/Rockchip/RK3588/Include/UsbDebug.h), under the
+// RK3588 platform setup GUID.  Bit 1 takes the keyboard away at EndOfDxe:
+// no text input, no pointer polling, no Blt replacement.  Elsewhere the
+// variable does not exist and nothing changes.
+//
+#define USB_DEBUG_VARIABLE  L"UsbDebug"
+#define USB_DEBUG_NO_OSK    BIT1
+STATIC EFI_GUID  mUsbDebugGuid = {
+  0x10f41c33, 0xa468, 0x42cd, { 0x85, 0xee, 0x70, 0x43, 0x21, 0x3f, 0x73, 0xa3 }
+};
+
+//
+// What the poll costs, a line every 250 polls (5 s) while it runs.
+//
+#define OSK_STATS_POLLS  250
+STATIC UINT32  mPollStatCount;
+STATIC UINT64  mPollStatTotalNs;
+STATIC UINT64  mPollStatMaxNs;
+#endif
 
 STATIC EFI_GUID  mScreenshotGuid      = ROCKCHIP_SCREENSHOT_PROTOCOL_GUID;
 STATIC EFI_GUID  mScreenshotStartGuid = ROCKCHIP_SCREENSHOT_START_GROUP_GUID;
@@ -1563,17 +1587,11 @@ OskPollMouse (
 
 STATIC
 VOID
-EFIAPI
-OskPoll (
-  IN EFI_EVENT  Event,
-  IN VOID       *Context
+OskPollWork (
+  VOID
   )
 {
   UINTN  Index;
-
-  if (mOskGone) {
-    return;
-  }
 
   mTicks++;
 
@@ -1618,6 +1636,65 @@ OskPoll (
   if ((mOskDirect != 0) && ((mTicks % REDRAW_POLLS) == 0)) {
     OskOverlayPeriodic ();
   }
+}
+
+STATIC
+VOID
+EFIAPI
+OskPoll (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+ #if !defined (MDEPKG_NDEBUG)
+  UINT64   StatStart;
+  UINT64   StatNs;
+  UINT32   BltCount;
+  UINT64   BltNs;
+  UINT64   BltMaxNs;
+  BOOLEAN  Hooked;
+ #endif
+
+  if (mOskGone) {
+    return;
+  }
+
+ #if defined (MDEPKG_NDEBUG)
+  OskPollWork ();
+ #else
+  StatStart = GetTimeInNanoSecond (GetPerformanceCounter ());
+  OskPollWork ();
+  StatNs = GetTimeInNanoSecond (GetPerformanceCounter ()) - StatStart;
+  mPollStatCount++;
+  mPollStatTotalNs += StatNs;
+  if (StatNs > mPollStatMaxNs) {
+    mPollStatMaxNs = StatNs;
+  }
+
+  if (mPollStatCount >= OSK_STATS_POLLS) {
+    OskBltStatsTake (&BltCount, &BltNs, &BltMaxNs, &Hooked);
+    DEBUG ((
+      DEBUG_WARN,
+      "USBDBG osk %Lu ms: %u polls, %Lu us in them (avg %Lu us), max %Lu us; Blt hook %a: %u Blt, %Lu us in them, max %Lu us; %u pointers, panel %u, direct %u\n",
+      (StatStart + StatNs) / 1000000,
+      mPollStatCount,
+      mPollStatTotalNs / 1000,
+      mPollStatTotalNs / 1000 / mPollStatCount,
+      mPollStatMaxNs / 1000,
+      Hooked ? "on" : "off",
+      BltCount,
+      BltNs / 1000,
+      BltMaxNs / 1000,
+      (UINT32)mMouseCount,
+      (UINT32)mOskWantPanel,
+      (UINT32)mOskDirect
+      ));
+    mPollStatCount   = 0;
+    mPollStatTotalNs = 0;
+    mPollStatMaxNs   = 0;
+  }
+
+ #endif
 }
 
 STATIC
@@ -1790,7 +1867,24 @@ OskEndOfDxe (
   EFI_STATUS  Status;
   UINTN       Size;
 
+ #if !defined (MDEPKG_NDEBUG)
+  UINT32  UsbDebug;
+ #endif
+
   gBS->CloseEvent (Event);
+
+ #if !defined (MDEPKG_NDEBUG)
+  Size = sizeof (UsbDebug);
+  if (DebugCodeEnabled () &&
+      !EFI_ERROR (gRT->GetVariable (USB_DEBUG_VARIABLE, &mUsbDebugGuid, NULL, &Size, &UsbDebug)) &&
+      (Size == sizeof (UsbDebug)) && ((UsbDebug & USB_DEBUG_NO_OSK) != 0))
+  {
+    DEBUG ((DEBUG_WARN, "USBDBG osk: UsbDebug bit1, on-screen keyboard off for this boot\n"));
+    mOskGone = TRUE;
+    return;
+  }
+
+ #endif
 
   // the size chosen last time, if it is one
   Size = sizeof (mOskWantSize);

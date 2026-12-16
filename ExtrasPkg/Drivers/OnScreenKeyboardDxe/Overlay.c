@@ -1133,10 +1133,89 @@ OskShadowChanged (
   }
 }
 
+#if !defined (MDEPKG_NDEBUG)
+STATIC UINT32  mBltStatCount;
+STATIC UINT64  mBltStatTotalNs;
+STATIC UINT64  mBltStatMaxNs;
+
+VOID
+OskBltStatsTake (
+  OUT UINT32   *Count,
+  OUT UINT64   *TotalNs,
+  OUT UINT64   *MaxNs,
+  OUT BOOLEAN  *Hooked
+  )
+{
+  *Count          = mBltStatCount;
+  *TotalNs        = mBltStatTotalNs;
+  *MaxNs          = mBltStatMaxNs;
+  *Hooked         = mHooked && (mGop != NULL) && (mGop->Blt == OskBlt);
+  mBltStatCount   = 0;
+  mBltStatTotalNs = 0;
+  mBltStatMaxNs   = 0;
+}
+
+STATIC
+EFI_STATUS
+OskBltWork (
+  IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
+  IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
+  IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
+  IN UINTN                              SourceX,
+  IN UINTN                              SourceY,
+  IN UINTN                              DestinationX,
+  IN UINTN                              DestinationY,
+  IN UINTN                              Width,
+  IN UINTN                              Height,
+  IN UINTN                              Delta  OPTIONAL
+  );
+
+/**
+  USBDBG: OskBltWork, timed.  Its time includes the GOP's own Blt of what
+  changed (the "gop" USBDBG line of LcdGraphicsOutputDxe counts that part
+  again on its own).
+**/
 STATIC
 EFI_STATUS
 EFIAPI
 OskBlt (
+  IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
+  IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
+  IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
+  IN UINTN                              SourceX,
+  IN UINTN                              SourceY,
+  IN UINTN                              DestinationX,
+  IN UINTN                              DestinationY,
+  IN UINTN                              Width,
+  IN UINTN                              Height,
+  IN UINTN                              Delta  OPTIONAL
+  )
+{
+  EFI_STATUS  Status;
+  UINT64      Start;
+  UINT64      Ns;
+
+  Start  = GetTimeInNanoSecond (GetPerformanceCounter ());
+  Status = OskBltWork (This, BltBuffer, BltOperation, SourceX, SourceY, DestinationX, DestinationY, Width, Height, Delta);
+  Ns     = GetTimeInNanoSecond (GetPerformanceCounter ()) - Start;
+  mBltStatCount++;
+  mBltStatTotalNs += Ns;
+  if (Ns > mBltStatMaxNs) {
+    mBltStatMaxNs = Ns;
+  }
+
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+OskBltWork (
+#else
+STATIC
+EFI_STATUS
+EFIAPI
+OskBlt (
+#endif
   IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
   IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
   IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
