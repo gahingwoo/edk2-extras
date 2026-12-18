@@ -11,6 +11,9 @@ screen can use them.
 | --- | --- |
 | `ExtrasPkg/Drivers/OnScreenKeyboardDxe` | On-screen keyboard for a board with a touch screen or a mouse and no keyboard. Its keys go into ConIn. Draws nothing without a pointer device. |
 | `ExtrasPkg/Drivers/ZhHansFontDxe` | Adds the wide glyphs the Simplified Chinese (`zh-Hans`) strings use to the HII font database. |
+| `ExtrasPkg/Drivers/ScreenshotDxe` | Ctrl+Alt+F12 (F12 on serial) saves the screen as a PNG under `\uefi-screenshots` on a USB stick. Produces the screenshot protocol. |
+| `ExtrasPkg/Drivers/DebugReportDxe` | Device Manager > Debug Report, or Ctrl+Alt+F11: saves a summary, ACPI tables, the device tree, screenshots of every setup page and the firmware log to `\uefi-debug` on a USB stick. Needs ScreenshotDxe for the pictures. |
+| `ExtrasPkg/Library/MemLogDebugLib`, `MemLogPlatformPeiLib` | Optional: keep the DEBUG output in memory too, for the report's `firmware-log.txt`. |
 | `ExtrasPkg/Include/Protocol/RockchipOnScreenKeyboard.h` | The keyboard's protocol for touch screen drivers, plus the click protocols the patched setup browser uses. |
 | `ExtrasPkg/Include/Protocol/RockchipScreenshot.h` | The screenshot protocol. The keyboard hides itself while a screenshot driver that produces it takes a picture. |
 | `scripts/gen-zh-hans-font.py` | Checks a platform's zh-Hans strings and regenerates the glyph table. |
@@ -66,6 +69,26 @@ existing users build unchanged.
    ```
 
    Without ZhHansFontDxe, leave zh-Hans out of both lists.
+
+## Debug report
+
+In `[Components]` and the DXE firmware volume, add
+`ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf` and
+`ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf`. DebugReportDxe needs
+`MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogDxeLib.inf`
+(as a `<LibraryClasses>` override if the platform has no MemDebugLogLib).
+
+PCDs (`ExtrasPkg.dec`): `PcdDebugReportTitle` and `PcdDebugReportSoc` name
+the platform in the report; `PcdScreenshotTarget` picks where screenshots
+go (0 automatic, 1 USB only, 2 SD only, 3 internal only). Make it dynamic
+to drive it from a setup option.
+
+For `firmware-log.txt`, a platform built on ArmPlatformPkg PrePi also sets
+`DebugLib` to `MemLogDebugLib`, `PlatformPeiLib` (SEC) to
+`MemLogPlatformPeiLib`, `MemDebugLogLib` to the matching OvmfPkg instances
+(SEC, DXE) and `gUefiOvmfPkgTokenSpaceGuid.PcdMemDebugLogPages`. Keep it
+optional: the extra write per DEBUG print once made USB time out on an
+RK3576 board, fixed by giving the USB drivers the plain serial `DebugLib`.
 
 A module of the platform that includes `RockchipOnScreenKeyboard.h` or
 `RockchipScreenshot.h` lists `ExtrasPkg/ExtrasPkg.dec` under `[Packages]`.

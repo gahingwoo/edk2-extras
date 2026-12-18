@@ -25,3 +25,24 @@
   # unchanged.
   #
   gRockchipOnScreenKeyboardProtocolGuid = { 0x9f66333f, 0xfa49, 0x4162, { 0x83, 0xa3, 0x69, 0x48, 0x04, 0x1e, 0xad, 0x83 } }
+
+[Guids]
+  gExtrasPkgTokenSpaceGuid = { 0xcca3d87f, 0x3a00, 0x4c37, { 0x98, 0xe3, 0x72, 0xd2, 0xa4, 0xb2, 0xf6, 0xc4 } }
+
+[PcdsFixedAtBuild, PcdsPatchableInModule]
+  #
+  # DebugReportDxe: the first line of README.txt and summary.txt, and the
+  # SoC line of summary.txt (left out when empty).  ASCII.
+  #
+  gExtrasPkgTokenSpaceGuid.PcdDebugReportTitle|"UEFI debug report"|VOID*|0x00000001
+  gExtrasPkgTokenSpaceGuid.PcdDebugReportSoc|""|VOID*|0x00000002
+
+[PcdsFixedAtBuild, PcdsPatchableInModule, PcdsDynamic, PcdsDynamicEx]
+  #
+  # ScreenshotDxe: where a screenshot is saved.  0 a USB stick, then an SD
+  # card or other removable medium, then internal storage; 1 USB stick
+  # only; 2 SD card only; 3 internal storage only.  Read at every
+  # screenshot, so a platform with a setup option can make it dynamic and
+  # map it to its variable.
+  #
+  gExtrasPkgTokenSpaceGuid.PcdScreenshotTarget|0|UINT8|0x00000003
