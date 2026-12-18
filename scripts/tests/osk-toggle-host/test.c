@@ -7,7 +7,8 @@
  * 1920x1080, 2560x1440 (where it used to sit 80 pixels in), 3840x2160,
  * 720x1280 portrait, the TaishanPi 3M's 1280x800 rotated picture and its
  * 800x1280 native one, the TaishanPi 1M's 800x480, and the smallest screen
- * the keyboard runs on.  It stays on the screen and keeps its size.
+ * the keyboard runs on.  It stays on the screen and keeps its size; under
+ * 600 pixels on the short side it is at least a seventh of that side.
  */
 #include <stdio.h>
 #include "../../../ExtrasPkg/Drivers/OnScreenKeyboardDxe/ToggleLayout.h"
@@ -53,8 +54,8 @@ main(void)
     one(720, 1280, 38);
     one(1280, 800, 42);
     one(800, 1280, 41);
-    one(800, 480, 0);
-    one(320, 200, 0);
+    one(800, 480, 68);
+    one(320, 200, 28);
 
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

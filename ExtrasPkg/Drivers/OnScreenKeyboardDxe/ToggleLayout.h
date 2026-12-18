@@ -11,8 +11,11 @@
  *  PixelsPerScanLine.
  *
  *  Its size comes from the docked keyboard's rows, so it does not change
- *  with the keyboard's mode: four fifths of a row high, at least 24 pixels.
- *  It is half again as wide as it is high.
+ *  with the keyboard's mode: four fifths of a row high, at least 24 pixels,
+ *  and on a screen whose short side is under 600 pixels at least a seventh
+ *  of that side: on a 3.1 inch 800x480 screen the rows give 25 pixels,
+ *  about 2 mm, too small to hit with a finger.  It is half again as wide as
+ *  it is high.
  *
  *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
  *
@@ -59,8 +62,13 @@ OtlToggleRect (
   )
 {
   otl_u32  ToggleH;
+  otl_u32  Short;
 
   ToggleH = OTL_MAX (OTL_MAX (OTL_MIN (ScreenH / 15, 4 * OTL_MAX (ScreenW / RowUnits, 4)), 20) * 4 / 5, 24);
+  Short   = OTL_MIN (ScreenW, ScreenH);
+  if (Short < 600) {
+    ToggleH = OTL_MAX (ToggleH, Short / 7);
+  }
 
   *W = (otl_i32)(ToggleH * 3 / 2);
   *H = (otl_i32)ToggleH;
