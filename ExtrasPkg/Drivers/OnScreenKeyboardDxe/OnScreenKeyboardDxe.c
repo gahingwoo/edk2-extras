@@ -240,6 +240,9 @@ STATIC EFI_GUID  mScreenshotEndGuid   = ROCKCHIP_SCREENSHOT_END_GROUP_GUID;
 // clicks for the setup browser
 STATIC EFI_EVENT  mClickEvent;
 STATIC BOOLEAN    mClickReading;
+STATIC UINT32     mCursorMoves;              // revision 2: the cursor moved this often
+STATIC UINT32     mMovesReported;            // ... as of the last GetPosition
+STATIC EFI_EVENT  mMoveEvent;
 STATIC BOOLEAN    mClickPending;
 STATIC BOOLEAN    mClickPendingActivates;   // the click waiting is a middle click
 STATIC BOOLEAN    mClickActivates;          // the click taken last was; asked once
@@ -1230,11 +1233,73 @@ OskWaitForClick (
   }
 }
 
+STATIC
+BOOLEAN
+OskTextCell (
+  IN  INT32  X,
+  IN  INT32  Y,
+  OUT UINTN  *Column,
+  OUT UINTN  *Row
+  );
+
+/**
+  Revision 2: the text cell under the cursor, and how often it moved.
+**/
+STATIC
+EFI_STATUS
+EFIAPI
+OskGetPosition (
+  IN  DISPLAY_POINTER_CLICK_PROTOCOL  *This,
+  OUT UINTN                           *Column,
+  OUT UINTN                           *Row,
+  OUT UINT32                          *Moves
+  )
+{
+  EFI_TPL     Tpl;
+  EFI_STATUS  Status;
+  INT32       X, Y;
+  BOOLEAN     Shown;
+
+  if ((Column == NULL) || (Row == NULL) || (Moves == NULL)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  Tpl             = gBS->RaiseTPL (TPL_NOTIFY);
+  *Moves          = mCursorMoves;
+  mMovesReported  = mCursorMoves;
+  X               = mOskCursorX;
+  Y               = mOskCursorY;
+  Shown           = mOskWantCursor;
+  gBS->RestoreTPL (Tpl);
+
+  if (!Shown) {
+    return EFI_NOT_READY;
+  }
+
+  Status = OskTextCell (X, Y, Column, Row) ? EFI_SUCCESS : EFI_NOT_FOUND;
+  return Status;
+}
+
+STATIC
+VOID
+EFIAPI
+OskWaitForMove (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  if (mCursorMoves != mMovesReported) {
+    gBS->SignalEvent (Event);
+  }
+}
+
 STATIC DISPLAY_POINTER_CLICK_PROTOCOL  mClickProtocol = {
   DISPLAY_POINTER_CLICK_REVISION,
   NULL,
   OskGetClick,
-  OskSetReading
+  OskSetReading,
+  OskGetPosition,
+  NULL
 };
 
 STATIC EFI_GUID  mClickProtocolGuid = DISPLAY_POINTER_CLICK_PROTOCOL_GUID;
@@ -1434,6 +1499,13 @@ OskMoveCursorTo (
 {
   X              = MAX (0, MIN (X, (INT32)mOskScreenW - 1));
   Y              = MAX (0, MIN (Y, (INT32)mOskScreenH - 1));
+  if ((X != mOskCursorX) || (Y != mOskCursorY) || !mOskWantCursor) {
+    mCursorMoves++;
+    if (mMoveEvent != NULL) {
+      gBS->SignalEvent (mMoveEvent);
+    }
+  }
+
   mOskCursorX    = X;
   mOskCursorY    = Y;
   mOskWantCursor = TRUE;
@@ -1944,6 +2016,13 @@ OnScreenKeyboardEntry (
   }
 
   mClickProtocol.WaitForClick = mClickEvent;
+
+  Status = gBS->CreateEvent (EVT_NOTIFY_WAIT, TPL_NOTIFY, OskWaitForMove, NULL, &mMoveEvent);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  mClickProtocol.WaitForMove = mMoveEvent;
 
   Status = gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK, OskPoll, NULL, &mPollEvent);
   if (EFI_ERROR (Status)) {

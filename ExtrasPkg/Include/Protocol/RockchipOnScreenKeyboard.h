@@ -108,7 +108,7 @@ extern EFI_GUID  gRockchipOnScreenKeyboardProtocolGuid;
 #define DISPLAY_POINTER_CLICK_PROTOCOL_GUID \
   { 0x5b0d2c6e, 0x8e41, 0x4b7a, { 0x9f, 0x13, 0x2a, 0x6c, 0x70, 0x4e, 0xd1, 0x95 } }
 
-#define DISPLAY_POINTER_CLICK_REVISION  1
+#define DISPLAY_POINTER_CLICK_REVISION  2
 
 typedef struct _DISPLAY_POINTER_CLICK_PROTOCOL DISPLAY_POINTER_CLICK_PROTOCOL;
 
@@ -127,11 +127,41 @@ VOID
   IN BOOLEAN                         Reading
   );
 
+/**
+  Revision 2: where the cursor is, for a menu that highlights what the
+  pointer is over (the system picker).
+
+  @param  Column, Row  The text cell under the cursor, as GraphicsConsole
+                       lays the console out (8 x 19 cells, centred).
+  @param  Moves        How many times the cursor has moved so far; a
+                       caller that sees it change knows the pointer moved.
+                       Set whatever the status.
+
+  @retval EFI_SUCCESS    The cursor is on the text grid.
+  @retval EFI_NOT_FOUND  The cursor is shown but off the text grid.
+  @retval EFI_NOT_READY  No cursor is shown (no mouse, or it was hidden).
+**/
+typedef
+EFI_STATUS
+(EFIAPI *DISPLAY_POINTER_GET_POSITION)(
+  IN  DISPLAY_POINTER_CLICK_PROTOCOL  *This,
+  OUT UINTN                           *Column,
+  OUT UINTN                           *Row,
+  OUT UINT32                          *Moves
+  );
+
+//
+// Revision 1 ends after SetReading; a consumer reads GetPosition and
+// WaitForMove only when Revision is 2 or more.  WaitForMove is signalled
+// while the cursor has moved since the last GetPosition.
+//
 struct _DISPLAY_POINTER_CLICK_PROTOCOL {
-  UINT32                         Revision;
-  EFI_EVENT                      WaitForClick;
-  DISPLAY_POINTER_GET_CLICK      GetClick;
-  DISPLAY_POINTER_SET_READING    SetReading;
+  UINT32                          Revision;
+  EFI_EVENT                       WaitForClick;
+  DISPLAY_POINTER_GET_CLICK       GetClick;
+  DISPLAY_POINTER_SET_READING     SetReading;
+  DISPLAY_POINTER_GET_POSITION    GetPosition;    // revision 2
+  EFI_EVENT                       WaitForMove;    // revision 2
 };
 
 //
