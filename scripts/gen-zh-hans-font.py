@@ -14,8 +14,9 @@
 # with --root (repeatable):
 #
 #   - every .uni file in the tree (git ls-files, third_party/ excluded), and
-#   - the added lines of every <root>/patches/*.patch that touches a .uni
-#     file (a platform translates the TianoCore menus through such patches).
+#   - the added lines of every <root>/patches/*.patch and
+#     <root>/edk2-ui-patches/*.patch that touches a .uni file (a platform
+#     translates the TianoCore menus through such patches).
 #
 # The glyph table is shared by every platform that uses ExtrasPkg, so
 # generate keeps the glyphs already in it and adds the ones the given trees
@@ -82,6 +83,10 @@ LANG = "zh-Hans"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GLYPH_FILE = os.path.join(ROOT, "ExtrasPkg", "Drivers", "ZhHansFontDxe",
                           "ZhHansGlyphs.c")
+
+# Where a platform tree keeps its patches against the edk2 submodule:
+# edk2-rk3576 in patches/, edk2-rk3588 in edk2-ui-patches/.
+PATCH_DIRS = ("patches", "edk2-ui-patches")
 
 # EFI_GLYPH_HEIGHT is 19 rows; Unifont glyphs are 16.  One blank row on top
 # puts Unifont's baseline (under its row 13) on LaffStd's (under row 14), so
@@ -208,23 +213,26 @@ def repo_uni_files(root):
 
 
 def patch_uni_hunks(root):
-    """{patch-relative .uni path: [added lines]} over <root>/patches/*.patch."""
+    """{patch-relative .uni path: [added lines]} over the root's patches."""
     hunks = {}
-    pdir = os.path.join(root, "patches")
-    if not os.path.isdir(pdir):
-        return hunks
-    for name in sorted(os.listdir(pdir)):
-        if not name.endswith(".patch"):
+    for sub in PATCH_DIRS:
+        pdir = os.path.join(root, sub)
+        if not os.path.isdir(pdir):
             continue
-        target = None
-        with open(os.path.join(pdir, name), encoding="utf-8", newline="") as f:
-            for line in f:
-                if line.startswith("+++ "):
-                    path = line[4:].strip()
-                    path = path[2:] if path.startswith("b/") else path
-                    target = path if path.lower().endswith(".uni") else None
-                elif target and line.startswith("+"):
-                    hunks.setdefault(target, []).append(line[1:])
+        for name in sorted(os.listdir(pdir)):
+            if not name.endswith(".patch"):
+                continue
+            target = None
+            with open(os.path.join(pdir, name), encoding="utf-8",
+                      newline="") as f:
+                for line in f:
+                    if line.startswith("+++ "):
+                        path = line[4:].strip()
+                        path = path[2:] if path.startswith("b/") else path
+                        target = (path if path.lower().endswith(".uni")
+                                  else None)
+                    elif target and line.startswith("+"):
+                        hunks.setdefault(target, []).append(line[1:])
     return hunks
 
 

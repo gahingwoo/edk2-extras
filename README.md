@@ -110,7 +110,7 @@ python3 third_party/edk2-extras/scripts/gen-zh-hans-font.py check \
 ```
 
 `--root` is repeatable. Text added to TianoCore `.uni` files through
-`<root>/patches/*.patch` is checked too.
+`<root>/patches/*.patch` and `<root>/edk2-ui-patches/*.patch` is checked too.
 
 When a string needs a character the table lacks, regenerate it here and
 commit the new `ZhHansGlyphs.c` to this repository:
