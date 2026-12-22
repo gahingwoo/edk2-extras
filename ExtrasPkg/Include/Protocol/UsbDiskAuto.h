@@ -3,8 +3,9 @@
  *  USB disk mode for an installer (docs/USB-DISK-AUTO.md): two protocols.
  *
  *  The platform installs EXTRAS_USB_DISK_PLATFORM_PROTOCOL, which says what
- *  the board is, what of its firmware's storage must not be overwritten, how
- *  to reach the request, and how to restart into the boot ROM.
+ *  the board is, what of its firmware's storage must not be overwritten, and
+ *  which reset ends in the boot ROM.  It is data, but for a board whose
+ *  firmware is not on a disk.
  *
  *  UsbDiskModeDxe installs EXTRAS_USB_DISK_AUTO_PROTOCOL.  The platform's
  *  boot manager calls it once, after the consoles are connected and before
@@ -62,23 +63,18 @@ EFI_STATUS
   IN OUT VOID                               *Buffer
   );
 
-/**
-  Restart into the boot ROM's USB download mode.  Returns only if it cannot.
-**/
-typedef
-VOID
-(EFIAPI *EXTRAS_USB_DISK_RESET_TO_MASKROM)(
-  IN EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *This
-  );
-
 struct _EXTRAS_USB_DISK_PLATFORM_PROTOCOL {
   UINT32                              Revision;
   UINT32                              BoardId;       // docs/USB-DISK-AUTO.md
   CONST CHAR8                         *BoardName;
   UINT32                              RegionCount;   // on the firmware's storage
   CONST EXTRAS_USB_DISK_REGION        *Regions;
+  CONST EFI_GUID                      *MaskromReset; // for EfiResetPlatformSpecific
+  //
+  // For firmware on SPI flash.  NULL: the firmware is on the disk that
+  // DiskHandover.h calls EXTRAS_DISK_RUNNING_FIRMWARE.
+  //
   EXTRAS_USB_DISK_PLACE_ACCESS        PlaceAccess;
-  EXTRAS_USB_DISK_RESET_TO_MASKROM    ResetToMaskrom;
 };
 
 /**

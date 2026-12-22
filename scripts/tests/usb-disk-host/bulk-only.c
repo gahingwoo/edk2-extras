@@ -744,7 +744,7 @@ Place (UINT32 BlockSize)
   U.Backend.Region[0].End   = 0x10000 / Bs;
   U.Backend.Region[1].First = 0x20000 / Bs;
   U.Backend.Region[1].End   = 0x40000 / Bs;
-  memcpy (Copy, D.Data, 4096 * Bs);
+  memcpy (Copy, D.Data, 0x80000);
   D.Writes = 0;
   CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
   FAILED (4096);

@@ -539,6 +539,51 @@ STATIC EFI_HII_CONFIG_ACCESS_PROTOCOL  mConfigAccess = {
 STATIC AUTO_REQUEST  mRequest;
 STATIC BOOLEAN       mRequestTaken;
 
+/**
+  Read or write the place on the storage this firmware was started from.
+**/
+STATIC
+EFI_STATUS
+PlaceAccess (
+  IN     EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Board,
+  IN     BOOLEAN                            Write,
+  IN OUT VOID                               *Buffer
+  )
+{
+  EFI_BLOCK_IO_PROTOCOL  *BlockIo;
+  EFI_STATUS             Status;
+  EFI_LBA                Lba;
+  UINTN                  Index;
+
+  if (Board->PlaceAccess != NULL) {
+    return Board->PlaceAccess (Board, Write, Buffer);
+  }
+
+  mStorageCount = StorageFind (Handover (), mStorage, STORAGE_MAX);
+  for (Index = 0; Index < mStorageCount; Index++) {
+    if ((mStorage[Index].Flags & EXTRAS_DISK_RUNNING_FIRMWARE) != 0) {
+      break;
+    }
+  }
+
+  if (Index == mStorageCount) {
+    return EFI_NOT_FOUND;
+  }
+
+  BlockIo = mStorage[Index].BlockIo;
+  Lba     = USB_DISK_PLACE_OFFSET / BlockIo->Media->BlockSize;
+  if (!Write) {
+    return BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId, Lba, USB_DISK_PLACE_SIZE, Buffer);
+  }
+
+  Status = BlockIo->WriteBlocks (BlockIo, BlockIo->Media->MediaId, Lba, USB_DISK_PLACE_SIZE, Buffer);
+  if (!EFI_ERROR (Status)) {
+    Status = BlockIo->FlushBlocks (BlockIo);
+  }
+
+  return Status;
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -565,7 +610,7 @@ AutoTake (
   }
 
   Back   = Place + EFI_PAGE_SIZE;
-  Status = Board->PlaceAccess (Board, FALSE, Place);
+  Status = PlaceAccess (Board, FALSE, Place);
   if (EFI_ERROR (Status) || !AutoRequestParse (Place, &mRequest)) {
     FreePages (Place, 2);
     return EFI_NOT_FOUND;
@@ -577,9 +622,9 @@ AutoTake (
   // The other half of the place is the card of this firmware, which stays.
   //
   ZeroMem (Place, USB_DISK_PLACE_SIZE / 2);
-  Status = Board->PlaceAccess (Board, TRUE, Place);
+  Status = PlaceAccess (Board, TRUE, Place);
   if (!EFI_ERROR (Status)) {
-    Status = Board->PlaceAccess (Board, FALSE, Back);
+    Status = PlaceAccess (Board, FALSE, Back);
   }
 
   if (!EFI_ERROR (Status) && (CompareMem (Place, Back, USB_DISK_PLACE_SIZE) != 0)) {

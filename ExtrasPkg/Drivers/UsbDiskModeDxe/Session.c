@@ -479,9 +479,16 @@ Restart (
   IN BOOLEAN                            ToMaskrom
   )
 {
+  CHAR16  Data[8 + sizeof (EFI_GUID) / sizeof (CHAR16)];
+
   if (ToMaskrom && (Platform != NULL)) {
+    //
+    // ResetData is a string, then the GUID.
+    //
     DEBUG ((DEBUG_INFO, "UsbDiskMode: restarting into MaskROM\n"));
-    Platform->ResetToMaskrom (Platform);
+    StrCpyS (Data, ARRAY_SIZE (Data), L"MASKROM");
+    CopyMem (Data + 8, Platform->MaskromReset, sizeof (EFI_GUID));
+    gRT->ResetSystem (EfiResetPlatformSpecific, EFI_SUCCESS, sizeof (Data), Data);
   }
 
   gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
