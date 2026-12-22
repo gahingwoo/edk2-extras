@@ -6,8 +6,10 @@ wanted storage as a USB disk, at USB 3 speed where the board has it, without
 a key press. The installer writes the image, ends the session, and the board
 starts the new system.
 
-Status: this text is the interface. The firmware side is being written on the
-branch `usb-disk-auto`; nothing of it has run on a board yet.
+Status: this text is the interface. The firmware side is on the branches
+`usb-disk-auto` of edk2-extras, edk2-rk3576, edk2-rk3588 and quartz64_uefi.
+Its parser, rules and SCSI part pass their tests on a PC; nothing of it has
+run on a board yet.
 
 `scripts/usb-disk-auto.py` makes and decodes every block described here.
 All numbers are little endian. A sector is 512 bytes, also on disks with
