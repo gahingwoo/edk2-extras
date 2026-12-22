@@ -2,8 +2,8 @@
 
 Board-independent EDK2 drivers shared by the Rockchip UEFI ports
 ([edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) and others). They
-work through GOP, HII and the pointer protocols only, so any platform with a
-screen can use them.
+work through GOP, HII and the pointer protocols, so any platform with a
+screen can use them. USB disk mode also needs a DWC3 USB controller.
 
 ## What is in it
 
@@ -13,6 +13,7 @@ screen can use them.
 | `ExtrasPkg/Drivers/ZhHansFontDxe` | Adds the wide glyphs the Simplified Chinese (`zh-Hans`) strings use to the HII font database. |
 | `ExtrasPkg/Drivers/ScreenshotDxe` | Ctrl+Alt+F12 (F12 on serial) saves the screen as a PNG under `\uefi-screenshots` on a USB stick. Produces the screenshot protocol. |
 | `ExtrasPkg/Drivers/DebugReportDxe` | Device Manager > Debug Report, or Ctrl+Alt+F11: saves a summary, ACPI tables, the device tree, screenshots of every setup page and the firmware log to `\uefi-debug` on a USB stick. Needs ScreenshotDxe for the pictures. |
+| `ExtrasPkg/Drivers/UsbDiskModeDxe` | Device Manager > USB Disk Mode: shows the eMMC, an NVMe drive or an SD card to a PC as a USB disk (USB 3 or USB 2). Needs two small protocols from the platform, see below. |
 | `ExtrasPkg/Library/MemLogDebugLib`, `MemLogPlatformPeiLib` | Optional: keep the DEBUG output in memory too, for the report's `firmware-log.txt`. |
 | `ExtrasPkg/Include/Protocol/RockchipOnScreenKeyboard.h` | The keyboard's protocol for touch screen drivers, plus the click protocols the patched setup browser uses. |
 | `ExtrasPkg/Include/Protocol/RockchipScreenshot.h` | The screenshot protocol. The keyboard hides itself while a screenshot driver that produces it takes a picture. |
@@ -92,6 +93,41 @@ RK3576 board, fixed by giving the USB drivers the plain serial `DebugLib`.
 
 A module of the platform that includes `RockchipOnScreenKeyboard.h` or
 `RockchipScreenshot.h` lists `ExtrasPkg/ExtrasPkg.dec` under `[Packages]`.
+
+## USB disk mode
+
+The board shows one storage device to a PC as an ordinary USB mass storage
+disk, so an OS image can be written with any tool on any PC. Everything
+except the board's own wiring is in `UsbDiskModeDxe`: SCSI, Bulk-Only
+Transport, the DWC3 controller in device mode, the pages and the texts.
+
+The platform provides, for a port whose controller is a DWC3:
+
+1. `gExtrasUsbDevicePortProtocolGuid` (`Include/Protocol/UsbDevicePort.h`):
+   base address, name of the port, and four functions.
+   `Enter` takes the port from the host stack (open its PCI I/O protocol
+   `EXCLUSIVE`) and turns VBUS off. `GetState` says whether a PC is plugged
+   in and which way round. `Connect` sets up the PHYs, resets the core and
+   sets VBUS valid. `Disconnect` clears it.
+2. `gExtrasDiskHandoverProtocolGuid` (`Include/Protocol/DiskHandover.h`),
+   from the driver that saves the UEFI variables: it saves what is pending
+   and then writes nothing until the reset. Without it only read-only mode
+   is offered.
+3. In the `.dsc`, `DmaLib` (`NonCoherentDmaLib` when USB is not cache
+   coherent) and `ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf`; the
+   same `INF` in the DXE firmware volume.
+4. `PcdUsbDiskVendorId` and `PcdUsbDiskProductId`. The defaults are a
+   pid.codes test ID and must not be released.
+
+With `SuperSpeedLanes` false the port runs at high speed. With it true,
+SuperSpeed is tried first; a port, cable or PC without it connects at high
+speed, and so does a link that keeps failing (`LinkWatch.h`).
+
+The mode always ends with a reset: the firmware's picture of the disk is out
+of date by then.
+
+`make -C scripts/tests/usb-disk-host run` tests it on a PC, with the
+controller replaced by a model.
 
 ## zh-Hans strings and glyphs
 

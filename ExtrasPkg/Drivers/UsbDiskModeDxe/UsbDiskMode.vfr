@@ -1,0 +1,68 @@
+/** @file
+ *
+ *  The USB Disk Mode pages, under Device Manager.
+ *
+ *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+ *
+ *  SPDX-License-Identifier: BSD-2-Clause-Patent
+ *
+ **/
+
+#include <Guid/HiiPlatformSetupFormset.h>
+#include "UsbDiskModeFormSet.h"
+
+formset
+  guid      = USB_DISK_MODE_FORMSET_GUID,
+  title     = STRING_TOKEN(STR_FORMSET_TITLE),
+  help      = STRING_TOKEN(STR_FORMSET_HELP),
+  classguid = EFI_HII_PLATFORM_SETUP_FORMSET_GUID,
+
+  form formid = USB_DISK_FORM_INTRO,
+    title = STRING_TOKEN(STR_FORMSET_TITLE);
+
+    subtitle text = STRING_TOKEN(STR_INTRO_1);
+    subtitle text = STRING_TOKEN(STR_INTRO_2);
+    subtitle text = STRING_TOKEN(STR_INTRO_3);
+    subtitle text = STRING_TOKEN(STR_INTRO_4);
+    subtitle text = STRING_TOKEN(STR_NULL);
+    subtitle text = STRING_TOKEN(STR_INTRO_PORT);
+    subtitle text = STRING_TOKEN(STR_INTRO_SPEED);
+    subtitle text = STRING_TOKEN(STR_NULL);
+
+    goto USB_DISK_FORM_STORAGE,
+      prompt = STRING_TOKEN(STR_CHOOSE),
+      help   = STRING_TOKEN(STR_CHOOSE_HELP),
+      flags  = INTERACTIVE,
+      key    = USB_DISK_QUESTION_CHOOSE;
+
+  endform;
+
+  form formid = USB_DISK_FORM_STORAGE,
+    title = STRING_TOKEN(STR_CHOOSE);
+
+    label USB_DISK_LABEL_STORAGE;
+    label USB_DISK_LABEL_END;
+
+  endform;
+
+  form formid = USB_DISK_FORM_CONFIRM,
+    title = STRING_TOKEN(STR_CONFIRM_TITLE);
+
+    label USB_DISK_LABEL_CONTENTS;
+    label USB_DISK_LABEL_END;
+
+    text
+      help  = STRING_TOKEN(STR_START_READ_HELP),
+      text  = STRING_TOKEN(STR_START_READ),
+      flags = INTERACTIVE,
+      key   = USB_DISK_QUESTION_READ_ONLY;
+
+    text
+      help  = STRING_TOKEN(STR_START_WRITE_HELP),
+      text  = STRING_TOKEN(STR_START_WRITE),
+      flags = INTERACTIVE,
+      key   = USB_DISK_QUESTION_WRITE;
+
+  endform;
+
+endformset;

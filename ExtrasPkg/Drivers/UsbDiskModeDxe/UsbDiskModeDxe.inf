@@ -1,0 +1,80 @@
+## @file
+#  USB disk mode: show the eMMC, an NVMe drive or an SD card to a PC as a
+#  USB disk, over a DWC3 controller in device mode.  Device Manager > USB
+#  Disk Mode.
+#
+#  The platform installs gExtrasUsbDevicePortProtocolGuid for its port and
+#  gExtrasDiskHandoverProtocolGuid for its variable store; see README.md.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = UsbDiskModeDxe
+  FILE_GUID                      = 7996aeaa-3617-45cc-9767-1bd82fc91f74
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = UsbDiskModeEntry
+
+[Sources]
+  BulkOnly.c
+  Dwc3Device.c
+  Dwc3Device.h
+  LinkWatch.h
+  ScsiDisk.c
+  Session.c
+  Storage.c
+  UsbDiskCore.h
+  UsbDiskMode.h
+  UsbDiskMode.vfr
+  UsbDiskModeDxe.c
+  UsbDiskModeFormSet.h
+  UsbDiskModeStrings.uni
+  UsbRequests.c
+
+[Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ExtrasPkg/ExtrasPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  DevicePathLib
+  DmaLib
+  HiiLib
+  IoLib
+  MemoryAllocationLib
+  PcdLib
+  PrintLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid               ## CONSUMES
+  gEfiDevicePathProtocolGuid            ## PRODUCES
+  gEfiHiiConfigAccessProtocolGuid       ## PRODUCES
+  gEfiHiiPopupProtocolGuid              ## CONSUMES
+  gEfiPartitionInfoProtocolGuid         ## SOMETIMES_CONSUMES
+  gExtrasDiskHandoverProtocolGuid       ## SOMETIMES_CONSUMES
+  gExtrasUsbDevicePortProtocolGuid      ## CONSUMES
+
+[Guids]
+  gEfiHiiPlatformSetupFormsetGuid
+  gEfiIfrTianoGuid
+
+[FixedPcd]
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId
+
+[Depex]
+  gEfiHiiDatabaseProtocolGuid AND gEfiVariableArchProtocolGuid
