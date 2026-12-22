@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
 # UsbDiskModeDxe's SCSI, bulk-only and control request code, and its DWC3
 # driver over a model of the controller, on the host. `make run`.
 CFLAGS ?= -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
