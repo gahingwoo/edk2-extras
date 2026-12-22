@@ -242,6 +242,28 @@ Sense (UINT8 Key, UINT8 Asc, UINT8 Ascq)
 static UINT8  Buf[4 * 1024 * 1024];
 static UINT8  Copy[4 * 1024 * 1024];
 
+/* The name in the systems' disk lists, docs/USB-DISK-AUTO.md. */
+static void
+Name (void)
+{
+  static CONST CHAR8  *Products[] = { "USB Disk eMMC", "USB Disk SD", "USB Disk NVMe" };
+  UINT8               Cdb[16] = { 0x12, 0, 0, 0, 36 };
+  CHAR8               Text[25];
+  UINT32              i;
+
+  Setup (512, 2048, 0, 2048, 512);
+  for (i = 0; i < 3; i++) {
+    CHECK (strlen (Products[i]) <= 16);
+    U.Backend.Product = Products[i];
+    CHECK (Run (Cdb, 6, TRUE, 36, Buf, 0) == EFI_SUCCESS);
+    PASSED (0);
+    snprintf (Text, sizeof (Text), "Rockchip%-16s", Products[i]);
+    CHECK (memcmp (Buf + 8, Text, 24) == 0);
+  }
+
+  TestDiskFree (&D, &U);
+}
+
 static void
 SmallCommands (void)
 {
@@ -258,7 +280,7 @@ SmallCommands (void)
   CHECK (Run (Cdb, 6, TRUE, 36, Buf, 0) == EFI_SUCCESS);
   PASSED (0);
   CHECK (Buf[0] == 0 && Buf[1] == 0x80 && Buf[4] == 31);
-  CHECK (memcmp (Buf + 8, "UEFI    eMMC USB disk   1.0 ", 28) == 0);
+  CHECK (memcmp (Buf + 8, "RockchipUSB Disk eMMC   1.0 ", 28) == 0);
 
   Cdb[4] = 5;                                                      // allocation length
   CHECK (Run (Cdb, 6, TRUE, 5, Buf, 0) == EFI_SUCCESS);
@@ -852,7 +874,7 @@ Ask (USB_FUNCTION *F, UINT8 Type, UINT8 Request, UINT16 Value, UINT16 Index, UIN
 static void
 ControlRequests (void)
 {
-  USB_FUNCTION  F = { .VendorId = 0x1209, .ProductId = 1, .Manufacturer = "UEFI", .Product = "eMMC", .Serial = "0123456789ABCDEF" };
+  USB_FUNCTION  F = { .VendorId = 0x1209, .ProductId = 1, .Manufacturer = "Rockchip", .Product = "USB Disk eMMC", .Serial = "0123456789ABCDEF" };
   USB_REPLY     R;
   UINT32        n;
   char          Long[80];
@@ -977,6 +999,7 @@ Watch (void)
 int
 main (void)
 {
+  Name ();
   SmallCommands ();
   ReadsAndWrites (512, 512);
   ReadsAndWrites (512, 1024);

@@ -1283,10 +1283,10 @@ SessionRun (
     Session->AutoLeft = Session->Auto.TimeoutMs;
   }
 
-  AsciiSPrint (Product, sizeof (Product), "%s USB disk", StorageName (Storage->Kind));
+  AsciiSPrint (Product, sizeof (Product), "USB Disk %s", StorageName (Storage->Kind));
   Session->Device.Function.VendorId     = FixedPcdGet16 (PcdUsbDiskVendorId);
   Session->Device.Function.ProductId    = FixedPcdGet16 (PcdUsbDiskProductId);
-  Session->Device.Function.Manufacturer = "UEFI";
+  Session->Device.Function.Manufacturer = "Rockchip";
   Session->Device.Function.Product      = Product;
   Session->Device.Function.Serial       = Session->Serial;
   Session->Device.Idle                  = SessionIdle;

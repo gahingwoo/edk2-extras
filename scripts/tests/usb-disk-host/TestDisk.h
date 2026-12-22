@@ -94,7 +94,7 @@ TestDiskInit (TEST_DISK *D, USB_DISK *U, UINT32 BlockSize, UINT64 Blocks, UINT64
   U->Backend.Flush     = TestFlush;
   U->Backend.BlockSize = BlockSize;
   U->Backend.LastLba   = D->LastLba;
-  U->Backend.Product   = "eMMC USB disk";
+  U->Backend.Product   = "USB Disk eMMC";
   U->Backend.Serial    = "0123456789ABCDEF";
   U->Chunk[0]          = aligned_alloc (64, USB_DISK_CHUNK_SIZE);
   U->Chunk[1]          = aligned_alloc (64, USB_DISK_CHUNK_SIZE);

@@ -80,17 +80,30 @@ for 10 seconds and the board takes the timeout action.
 | | Installer's request | Started from the menu |
 |---|---|---|
 | USB ID | 1209:0001, a test ID that will change before a release | same |
-| manufacturer | `UEFI` | same |
-| product | `eMMC USB disk`, `SD USB disk`, `NVMe USB disk` | same |
+| manufacturer | `Rockchip` | same |
+| product | `USB Disk eMMC`, `USB Disk SD`, `USB Disk NVMe` | same |
 | serial number | 56 digits: board (8), unit (16), token (32) | unit (16) |
-| SCSI INQUIRY vendor | `UEFI` | same |
+| SCSI INQUIRY vendor | `Rockchip`, all 8 characters | same |
 | SCSI INQUIRY product | the USB product above; never more than 16 characters | same |
 | SCSI INQUIRY revision | `1.0` | same |
 | SCSI unit serial number (page 80h) | the USB serial number | same |
 
-All digits are 0-9 and A-F. Do not match on the USB ID alone: take the
-manufacturer, the product and the serial number. The systems' disk lists show
-the INQUIRY strings.
+All digits are 0-9 and A-F.
+
+**The name is for people and proves nothing**: any disk may carry it. Use the
+names and the serial number to find candidates, and write only to a disk whose
+info block has your token (or, for a session from the menu, whose code the user
+has confirmed).
+
+What people see, by the way each system makes its names; not looked at on a
+real system yet:
+
+| System | Name |
+|---|---|
+| Windows, Disk Management and Device Manager | `Rockchip USB Disk eMMC USB Device` |
+| macOS, Disk Utility | `Rockchip USB Disk eMMC Media` |
+| Linux, `lsblk -o VENDOR,MODEL` | `Rockchip`, `USB Disk eMMC` |
+| Linux, `/dev/disk/by-id/` | `usb-Rockchip_USB_Disk_eMMC_` and the serial number |
 
 The disk is removable and has exactly the size of the storage: for an eMMC its
 user area, without the boot partitions. It is one logical unit.

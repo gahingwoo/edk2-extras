@@ -44,7 +44,7 @@
 #define MODE_DEVICE_WP        BIT7
 #define MODE_DEVICE_DPOFUA    BIT4
 
-#define INQUIRY_VENDOR        "UEFI"
+#define INQUIRY_VENDOR        "Rockchip"   // all 8 characters; a name for people, no proof
 #define INQUIRY_REVISION      "1.0"
 
 STATIC

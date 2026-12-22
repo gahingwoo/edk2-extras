@@ -587,7 +587,7 @@ main (void)
 
   TestDiskInit (&D, &U, 512, 8192, 0, 8192);
   Dev.Function = (USB_FUNCTION) {
-    .VendorId = 0x1209, .ProductId = 1, .Manufacturer = "UEFI", .Product = "eMMC",
+    .VendorId = 0x1209, .ProductId = 1, .Manufacturer = "Rockchip", .Product = "USB Disk eMMC",
     .Serial   = "0123456789ABCDEF", .SuperSpeedCapable = TRUE
   };
   Dev.Idle     = TestIdle;
