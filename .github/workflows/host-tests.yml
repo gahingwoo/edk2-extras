@@ -12,3 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: On-screen keyboard toggle position (ToggleLayout.h)
         run: make -C scripts/tests/osk-toggle-host run
+      - name: USB disk mode, SCSI, bulk-only, control requests and the DWC3 driver
+        run: make -C scripts/tests/usb-disk-host run
+      - name: zh-Hans strings and glyphs
+        run: python3 scripts/gen-zh-hans-font.py check
