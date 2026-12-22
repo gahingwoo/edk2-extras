@@ -119,6 +119,11 @@ The platform provides, for a port whose controller is a DWC3:
 4. `PcdUsbDiskVendorId` and `PcdUsbDiskProductId`. The defaults are a
    pid.codes test ID and must not be released.
 
+5. Optional, for an installer on the PC ([docs/USB-DISK-AUTO.md](docs/USB-DISK-AUTO.md)):
+   `gExtrasUsbDiskPlatformProtocolGuid` (`Include/Protocol/UsbDiskAuto.h`),
+   two calls in the boot manager, and `scripts/usb-disk-auto.py stamp` on
+   every image the build makes.
+
 With `SuperSpeedLanes` false the port runs at high speed. With it true,
 SuperSpeed is tried first; a port, cable or PC without it connects at high
 speed, and so does a link that keeps failing (`LinkWatch.h`).

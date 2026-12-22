@@ -10,8 +10,9 @@
  *
  **/
 
-#include "TestDisk.h"
 #include "AutoSession.h"
+
+#define CHECK(e)  do { if (!(e)) { printf ("%s:%d: %s\n", __FILE__, __LINE__, #e); exit (1); } } while (0)
 
 static UINT8  Block[USB_DISK_PLACE_SIZE];
 
