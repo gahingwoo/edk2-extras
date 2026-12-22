@@ -48,16 +48,21 @@
 #define EJECT_MS         1500            // for the PC to finish after an eject
 #define OFF_BUS_US       300000          // so that the PC sees the disk leave
 #define RESTART_SECONDS  15
+#define AUTO_SECONDS     3               // the same with an installer waiting
+#define REFUSE_SECONDS   10
 #define LINE_SIZE        200             // CHAR16s
 
 #define ROW_TITLE       0
+#define ROW_AUTO        1
 #define ROW_STORAGE     2
 #define ROW_PORT        3
 #define ROW_CONNECTION  4
+#define ROW_CODE        5
 #define ROW_READ        6
 #define ROW_WRITTEN     7
 #define ROW_ACTIVITY    8
 #define ROW_ERRORS      9
+#define ROW_LEFT        10
 #define ROW_ADVICE      11
 #define ROW_KEYS        13
 #define ROW_ASK         15
@@ -73,7 +78,9 @@ typedef enum {
   EndEjected,
   EndByUser,
   EndDiskBusy,                           // the disk could not be opened alone
-  EndPortBusy
+  EndPortBusy,
+  EndByCommand,                          // the installer is done
+  EndTimeout                             // docs/USB-DISK-AUTO.md, "Ending"
 } END_REASON;
 
 typedef struct {
@@ -85,6 +92,23 @@ typedef struct {
   BOOLEAN                            ReadOnly;
   EFI_SD_MMC_PASS_THRU_PROTOCOL      *Emmc;          // to ask an eMMC how a write went, else NULL
   UINT8                              EmmcSlot;
+
+  //
+  // For an installer.  Platform is NULL when the platform has nothing to
+  // say, Request when the session was started from the menu.
+  //
+  EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Platform;
+  CONST AUTO_REQUEST                 *Request;
+  UINT8                              Token[AUTO_TOKEN_SIZE];
+  CHAR8                              Code[8];
+  CHAR8                              Serial[80];
+  AUTO_REGION                        Region[USB_DISK_REGIONS];
+  UINT32                             RegionCount;
+  AUTO_WATCH                         Auto;
+  UINT64                             AutoLeft;       // ms
+  BOOLEAN                            Claimed;        // the info block was read
+  BOOLEAN                            Commanded;
+  BOOLEAN                            ToMaskrom;
 
   USB_DISK                           Disk;
   DWC3_DEVICE                        Device;
@@ -275,6 +299,193 @@ DiskFlush (
 
   Session = Context;
   return Session->BlockIo->FlushBlocks (Session->BlockIo);
+}
+
+/**
+  The answer to a read of the place: docs/USB-DISK-AUTO.md, "The info block".
+**/
+STATIC
+EFI_STATUS
+DiskInfo (
+  IN  VOID  *Context,
+  OUT VOID  *Buffer
+  )
+{
+  SESSION    *Session;
+  AUTO_INFO  *Info;
+
+  Session = Context;
+  Info    = Buffer;
+  ZeroMem (Buffer, USB_DISK_PLACE_SIZE);
+
+  Info->BoardId = Session->Platform->BoardId;
+  Info->Flags   = AUTO_INFO_SESSION;
+  if (!Session->Disk.Backend.ReadOnly) {
+    Info->Flags |= AUTO_INFO_WRITABLE;
+  }
+
+  if (Session->Request != NULL) {
+    Info->Flags  |= AUTO_INFO_REQUESTED;
+    Info->Timeout = Session->Request->Timeout;
+    if ((Session->Request->Flags & AUTO_REQUEST_WHOLE_DISK) != 0) {
+      Info->Flags |= AUTO_INFO_WHOLE_DISK;
+    }
+  }
+
+  Info->Storage = (UINT32)Session->Storage->Kind + AUTO_STORAGE_EMMC;
+  switch (Session->Device.Function.Speed) {
+    case UsbSpeedSuper:
+      Info->LinkMbps = 5000;
+      break;
+    case UsbSpeedHigh:
+      Info->LinkMbps = 480;
+      break;
+    default:
+      Info->LinkMbps = 12;
+      break;
+  }
+
+  Info->BlockSize   = Session->Disk.Backend.BlockSize;
+  Info->DiskBytes   = MultU64x32 (Session->Disk.Backend.LastLba + 1, Info->BlockSize);
+  Info->RegionCount = Session->RegionCount;
+  CopyMem (Info->Region, Session->Region, sizeof (Info->Region));
+  CopyMem (Info->Token, Session->Token, sizeof (Info->Token));
+  CopyMem (Info->Unit, Session->Port->Serial, MIN (AsciiStrLen (Session->Port->Serial), sizeof (Info->Unit)));
+  CopyMem (Info->Code, Session->Code, sizeof (Info->Code));
+  AsciiStrCpyS (Info->BoardName, sizeof (Info->BoardName), Session->Platform->BoardName);
+  FirmwareVersion (Info->Firmware, sizeof (Info->Firmware));
+  AutoInfoSeal (Info);
+
+  Session->Claimed = TRUE;
+  return EFI_SUCCESS;
+}
+
+/**
+  A write of the place: maybe the installer ends the session.
+**/
+STATIC
+EFI_STATUS
+DiskCommand (
+  IN VOID        *Context,
+  IN CONST VOID  *Buffer
+  )
+{
+  SESSION     *Session;
+  EFI_STATUS  Status;
+  UINT32      Command;
+
+  Session = Context;
+  Command = AutoCommandParse (Buffer, Session->Token);
+  if (Command == 0) {
+    return EFI_NOT_FOUND;
+  }
+
+  Status = UsbDiskFlush (&Session->Disk);
+  if (EFI_ERROR (Status)) {
+    return EFI_DEVICE_ERROR;
+  }
+
+  Session->Commanded = TRUE;
+  Session->ToMaskrom = (BOOLEAN)(Command == AUTO_COMMAND_MASKROM);
+  return EFI_SUCCESS;
+}
+
+/**
+  Who this session is: the token, the code on the screen, the serial number,
+  and what the PC must not write.
+**/
+STATIC
+VOID
+SessionIdentity (
+  IN OUT SESSION  *Session
+  )
+{
+  UINT64  Seed[3];
+  UINT32  Index;
+  UINTN   Length;
+
+  if (Session->Request != NULL) {
+    CopyMem (Session->Token, Session->Request->Token, sizeof (Session->Token));
+  } else {
+    //
+    // Tells one session from another; it is no secret.
+    //
+    ZeroMem (Seed, sizeof (Seed));
+    CopyMem (Seed, Session->Port->Serial, MIN (AsciiStrLen (Session->Port->Serial), sizeof (UINT64) * 2));
+    for (Index = 0; Index < AUTO_TOKEN_SIZE / sizeof (UINT32); Index++) {
+      Seed[2] = GetPerformanceCounter () + LShiftU64 (Index + 1, 56);
+      WriteUnaligned32 ((UINT32 *)(Session->Token + Index * sizeof (UINT32)), CalculateCrc32 (Seed, sizeof (Seed)));
+    }
+  }
+
+  AutoCode (Session->Token, Session->Code);
+
+  if (Session->Request == NULL) {
+    AsciiStrCpyS (Session->Serial, sizeof (Session->Serial), Session->Port->Serial);
+  } else {
+    AsciiSPrint (Session->Serial, sizeof (Session->Serial), "%08X%a", Session->Platform->BoardId, Session->Port->Serial);
+    for (Index = 0; Index < AUTO_TOKEN_SIZE; Index++) {
+      Length = AsciiStrLen (Session->Serial);
+      AsciiSPrint (Session->Serial + Length, sizeof (Session->Serial) - Length, "%02X", Session->Token[Index]);
+    }
+  }
+
+  if ((Session->Request == NULL) || ((Session->Request->Flags & AUTO_REQUEST_WHOLE_DISK) != 0) ||
+      ((Session->Storage->Flags & (EXTRAS_DISK_RUNNING_FIRMWARE | EXTRAS_DISK_SETTINGS)) == 0))
+  {
+    return;
+  }
+
+  Session->RegionCount = Session->Platform->RegionCount;
+  for (Index = 0; Index < Session->RegionCount; Index++) {
+    Session->Region[Index].First = Session->Platform->Regions[Index].First;
+    Session->Region[Index].End   = Session->Platform->Regions[Index].End;
+  }
+}
+
+/**
+  What SessionIdentity found out, for the SCSI side.
+**/
+STATIC
+VOID
+SessionProtect (
+  IN OUT SESSION  *Session
+  )
+{
+  USB_DISK_BACKEND  *Backend;
+  UINT32            Index;
+
+  if (Session->Platform == NULL) {
+    return;
+  }
+
+  Backend              = &Session->Disk.Backend;
+  Backend->Info        = DiskInfo;
+  Backend->Command     = DiskCommand;
+  Backend->RegionCount = Session->RegionCount;
+  for (Index = 0; Index < Session->RegionCount; Index++) {
+    Backend->Region[Index].First = DivU64x32 (Session->Region[Index].First, Backend->BlockSize);
+    Backend->Region[Index].End   = DivU64x32 (Session->Region[Index].End + Backend->BlockSize - 1, Backend->BlockSize);
+  }
+}
+
+/**
+  Restart the board.  Does not return.
+**/
+STATIC
+VOID
+Restart (
+  IN EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Platform OPTIONAL,
+  IN BOOLEAN                            ToMaskrom
+  )
+{
+  if (ToMaskrom && (Platform != NULL)) {
+    DEBUG ((DEBUG_INFO, "UsbDiskMode: restarting into MaskROM\n"));
+    Platform->ResetToMaskrom (Platform);
+  }
+
+  gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
+  CpuDeadLoop ();
 }
 
 //
@@ -470,6 +681,14 @@ Draw (
       );
   }
 
+  if (Session->Request != NULL) {
+    if (Session->Auto.Working || (Session->End != EndNone)) {
+      DrawLine (Session, ROW_LEFT, COLOR_NORMAL, L"");
+    } else {
+      DrawText (Session, ROW_LEFT, COLOR_NORMAL, STRING_TOKEN (STR_AUTO_LEFT_FMT), (UINT32)DivU64x32 (Session->AutoLeft + 999, 1000));
+    }
+  }
+
   if (Session->AskUntil != 0) {
     DrawText (Session, ROW_ASK, COLOR_WARNING, Session->Disk.Dirty ? STRING_TOKEN (STR_ASK_STOP_DIRTY) : STRING_TOKEN (STR_ASK_STOP));
   } else {
@@ -495,6 +714,14 @@ DrawAll (
   ZeroMem (Session->Shown, sizeof (Session->Shown));
 
   DrawText (Session, ROW_TITLE, COLOR_BRIGHT, STRING_TOKEN (STR_FORMSET_TITLE));
+
+  if (Session->Request != NULL) {
+    DrawText (Session, ROW_AUTO, COLOR_WARNING, STRING_TOKEN (STR_AUTO_STARTED));
+  }
+
+  if (Session->Platform != NULL) {
+    DrawText (Session, ROW_CODE, COLOR_BRIGHT, STRING_TOKEN (STR_CODE_FMT), Session->Code);
+  }
 
   SizeText (
     Size,
@@ -694,11 +921,26 @@ SessionIdle (
       Session->Reconnect     = TRUE;
     }
 
+    if ((Session->Request != NULL) && !Session->Disk.Ejected &&
+        (AutoWatchCheck (
+           &Session->Auto,
+           Session->Now,
+           (BOOLEAN)(Present && (Session->Device.Function.Configuration != 0)),
+           Session->Claimed,
+           Session->Disk.Transfers,
+           &Session->AutoLeft
+           ) != AutoGoOn))
+    {
+      Session->End       = EndTimeout;
+      Session->ToMaskrom = (BOOLEAN)((Session->Request->Flags & AUTO_REQUEST_TIMEOUT_MASKROM) != 0);
+      Session->Stop      = TRUE;
+    }
+
     if (Session->Disk.Ejected) {
       if (Session->EjectedAt == 0) {
         Session->EjectedAt = Session->Now;
       } else if (Session->Now - Session->EjectedAt >= EJECT_MS) {
-        Session->End  = EndEjected;
+        Session->End  = Session->Commanded ? EndByCommand : EndEjected;
         Session->Stop = TRUE;
       }
     }
@@ -856,12 +1098,23 @@ SessionFinish (
     case EndPortBusy:
       Reason = STRING_TOKEN (STR_END_PORT_BUSY);
       break;
+    case EndByCommand:
+      Reason = STRING_TOKEN (STR_END_COMMAND);
+      break;
+    case EndTimeout:
+      Reason = STRING_TOKEN (STR_END_TIMEOUT);
+      break;
     default:
       Reason = STRING_TOKEN (STR_END_STOPPED);
       break;
   }
 
+  if ((Session->Request != NULL) && ((Session->End == EndDiskBusy) || (Session->End == EndPortBusy))) {
+    Session->ToMaskrom = (BOOLEAN)((Session->Request->Flags & AUTO_REQUEST_TIMEOUT_MASKROM) != 0);
+  }
+
   Session->AskUntil = 0;
+  DrawLine (Session, ROW_LEFT, COLOR_NORMAL, L"");
   DrawLine (Session, ROW_CONNECTION, COLOR_NORMAL, L"");
   DrawLine (Session, ROW_ADVICE, COLOR_NORMAL, L"");
   DrawLine (Session, ROW_KEYS, COLOR_NORMAL, L"");
@@ -872,8 +1125,13 @@ SessionFinish (
   }
 
   gST->ConIn->Reset (gST->ConIn, FALSE);
-  for (Seconds = RESTART_SECONDS; Seconds != 0; ) {
-    if (EFI_ERROR (Status) || (Session->Disk.DiskErrors != 0)) {
+  Seconds = RESTART_SECONDS;
+  if (((Session->Request != NULL) || (Session->End == EndByCommand)) && !EFI_ERROR (Status) && (Session->Disk.DiskErrors == 0)) {
+    Seconds = AUTO_SECONDS;
+  }
+
+  while (Seconds != 0) {
+    if ((Session->Request == NULL) && (EFI_ERROR (Status) || (Session->Disk.DiskErrors != 0))) {
       DrawText (Session, ROW_ASK, COLOR_WARNING, STRING_TOKEN (STR_RESTART_KEY));   // somebody should read this
     } else {
       DrawText (Session, ROW_ASK, COLOR_WARNING, STRING_TOKEN (STR_RESTART_FMT), (UINT32)Seconds);
@@ -890,8 +1148,45 @@ SessionFinish (
     }
   }
 
-  gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
-  CpuDeadLoop ();
+  Restart (Session->Platform, Session->ToMaskrom);
+}
+
+VOID
+SessionRefuse (
+  IN EFI_HII_HANDLE                     Hii,
+  IN EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Platform,
+  IN CONST AUTO_REQUEST                 *Request,
+  IN EFI_STRING_ID                      Reason
+  )
+{
+  STATIC CONST EFI_STRING_ID  Title[] = { STRING_TOKEN (STR_FORMSET_TITLE), STRING_TOKEN (STR_AUTO_STARTED) };
+  EFI_INPUT_KEY               Key;
+  CHAR16                      *Text;
+  UINTN                       Index;
+
+  DEBUG ((DEBUG_ERROR, "UsbDiskMode: the request cannot be met (string %u)\n", Reason));
+  gBS->SetWatchdogTimer (0, 0, 0, NULL);
+  gST->ConOut->SetAttribute (gST->ConOut, COLOR_WARNING);
+  gST->ConOut->ClearScreen (gST->ConOut);
+  for (Index = 0; Index <= ARRAY_SIZE (Title); Index++) {
+    Text = HiiGetString (Hii, (Index < ARRAY_SIZE (Title)) ? Title[Index] : Reason, NULL);
+    if (Text != NULL) {
+      gST->ConOut->OutputString (gST->ConOut, L"\r\n  ");
+      gST->ConOut->OutputString (gST->ConOut, Text);
+      FreePool (Text);
+    }
+  }
+
+  gST->ConIn->Reset (gST->ConIn, FALSE);
+  for (Index = 0; Index < REFUSE_SECONDS * 20; Index++) {
+    if (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+      break;
+    }
+
+    gBS->Stall (50 * 1000);
+  }
+
+  Restart (Platform, (BOOLEAN)((Request->Flags & AUTO_REQUEST_TIMEOUT_MASKROM) != 0));
 }
 
 EFI_STATUS
@@ -900,7 +1195,9 @@ SessionRun (
   IN EXTRAS_USB_DEVICE_PORT_PROTOCOL  *Port,
   IN EXTRAS_DISK_HANDOVER_PROTOCOL    *Handover OPTIONAL,
   IN CONST STORAGE                    *Storage,
-  IN BOOLEAN                          ReadOnly
+  IN BOOLEAN                          ReadOnly,
+  IN EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Platform OPTIONAL,
+  IN CONST AUTO_REQUEST               *Request OPTIONAL
   )
 {
   EFI_STATUS            Status;
@@ -909,7 +1206,7 @@ SessionRun (
   UINTN                 BufferPages;
   CHAR8                 Product[40];
 
-  if (!ReadOnly && (Handover == NULL)) {
+  if ((!ReadOnly && (Handover == NULL)) || ((Request != NULL) && (Platform == NULL))) {
     return EFI_UNSUPPORTED;
   }
 
@@ -959,6 +1256,8 @@ SessionRun (
   Session->Port     = Port;
   Session->Storage  = Storage;
   Session->ReadOnly = ReadOnly;
+  Session->Platform = Platform;
+  Session->Request  = Request;
   Session->Now      = Milliseconds ();
   gBS->SetTimer (Session->Tick, TimerPeriodic, EFI_TIMER_PERIOD_MILLISECONDS (TICK_MS));
 
@@ -971,12 +1270,18 @@ SessionRun (
     ReadOnly ? "read only" : "the PC can write"
     ));
 
+  SessionIdentity (Session);
+  if (Request != NULL) {
+    AutoWatchStart (&Session->Auto, Session->Now, Request->Timeout);
+    Session->AutoLeft = Session->Auto.TimeoutMs;
+  }
+
   AsciiSPrint (Product, sizeof (Product), "%s USB disk", StorageName (Storage->Kind));
   Session->Device.Function.VendorId     = FixedPcdGet16 (PcdUsbDiskVendorId);
   Session->Device.Function.ProductId    = FixedPcdGet16 (PcdUsbDiskProductId);
   Session->Device.Function.Manufacturer = "UEFI";
   Session->Device.Function.Product      = Product;
-  Session->Device.Function.Serial       = Port->Serial;
+  Session->Device.Function.Serial       = Session->Serial;
   Session->Device.Idle                  = SessionIdle;
   Session->Device.IdleContext           = Session;
 
@@ -1010,7 +1315,8 @@ SessionRun (
   Session->Disk.Backend.LastLba   = Session->BlockIo->Media->LastBlock;
   Session->Disk.Backend.ReadOnly  = (BOOLEAN)(ReadOnly || Session->BlockIo->Media->ReadOnly);
   Session->Disk.Backend.Product   = Product;
-  Session->Disk.Backend.Serial    = Port->Serial;
+  Session->Disk.Backend.Serial    = Session->Serial;
+  SessionProtect (Session);
 
   Status = Port->Enter (Port);
   if (EFI_ERROR (Status)) {

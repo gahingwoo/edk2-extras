@@ -215,7 +215,7 @@ PlanInquiry (
       return Respond (Plan, 8, Allocation);
 
     case 0x80:                           // unit serial number
-      Length = PutText (&R[4], 32, Disk->Backend.Serial);
+      Length = PutText (&R[4], 64, Disk->Backend.Serial);
       R[3]   = (UINT8)Length;
       return Respond (Plan, 4 + Length, Allocation);
 
@@ -223,7 +223,7 @@ PlanInquiry (
       R[4]   = 0x02;                     // ASCII
       R[5]   = 0x01;                     // T10 vendor ID based, of the logical unit
       PutText (&R[8], 8, INQUIRY_VENDOR);
-      Length = 8 + PutText (&R[16], 32, Disk->Backend.Serial);
+      Length = 8 + PutText (&R[16], 64, Disk->Backend.Serial);
       R[7]   = (UINT8)Length;
       R[3]   = (UINT8)(4 + Length);
       return Respond (Plan, 8 + Length, Allocation);
@@ -289,6 +289,51 @@ PlanModeSense (
   return Respond (Plan, Length, Cdb[4]);
 }
 
+/**
+  Whether this is a transfer of exactly the place.  A read that goes on where
+  the last one ended is a copy of the disk in small steps, and gets the disk.
+**/
+STATIC
+BOOLEAN
+IsPlace (
+  IN CONST USB_DISK  *Disk,
+  IN SCSI_PHASE      Phase,
+  IN UINT64          Lba,
+  IN UINT32          Blocks
+  )
+{
+  if ((Lba != USB_DISK_PLACE_OFFSET / Disk->Backend.BlockSize) ||
+      (Blocks != USB_DISK_PLACE_SIZE / Disk->Backend.BlockSize))
+  {
+    return FALSE;
+  }
+
+  if (Phase == ScsiPhaseRead) {
+    return (BOOLEAN)((Disk->Backend.Info != NULL) && (Disk->ReadEnd != Lba));
+  }
+
+  return (BOOLEAN)((Phase == ScsiPhaseWrite) && (Disk->Backend.Command != NULL));
+}
+
+STATIC
+BOOLEAN
+IsProtected (
+  IN CONST USB_DISK  *Disk,
+  IN UINT64          Lba,
+  IN UINT32          Blocks
+  )
+{
+  UINT32  Index;
+
+  for (Index = 0; Index < Disk->Backend.RegionCount; Index++) {
+    if ((Lba < Disk->Backend.Region[Index].End) && (Lba + Blocks > Disk->Backend.Region[Index].First)) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
 STATIC
 BOOLEAN
 PlanBlocks (
@@ -314,9 +359,25 @@ PlanBlocks (
     return Refuse (Disk, SENSE_ILLEGAL_REQUEST, 0x21, 0x00);   // LBA OUT OF RANGE
   }
 
+  if (Blocks == 0) {
+    return TRUE;
+  }
+
+  Plan->Place     = IsPlace (Disk, Phase, Lba, Blocks);
+  Plan->Protected = (BOOLEAN)((Phase == ScsiPhaseWrite) && IsProtected (Disk, Lba, Blocks));
+  if (Plan->Protected && !Plan->Place) {
+    Disk->Refused++;
+    return Refuse (Disk, SENSE_DATA_PROTECT, 0x27, 0x00);      // WRITE PROTECTED
+  }
+
+  if (Phase == ScsiPhaseRead) {
+    Disk->ReadEnd = Lba + Blocks;
+  }
+
+  Disk->Transfers++;
   Plan->Lba    = Lba;
   Plan->Blocks = Blocks;
-  Plan->Phase  = (Blocks != 0) ? Phase : ScsiPhaseNone;
+  Plan->Phase  = Phase;
   return TRUE;
 }
 

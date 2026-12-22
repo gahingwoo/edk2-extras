@@ -11,8 +11,9 @@
  *    3. what is on it, the warnings, and the two ways to start: read only,
  *       or with the PC able to write.  The second asks once more.
  *
- *  Nothing starts by itself, there is no setting for it, and nothing about it
- *  is saved.
+ *  There is no setting for it, and nothing about it is saved.  Nothing starts
+ *  by itself but for a request an installer has just left on the firmware's
+ *  storage, which counts once (docs/USB-DISK-AUTO.md).
  *
  *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
  *
@@ -24,6 +25,7 @@
 #include "UsbDiskModeFormSet.h"
 
 #include <Guid/MdeModuleHii.h>
+#include <Library/PcdLib.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/HiiConfigAccess.h>
 #include <Protocol/HiiPopup.h>
@@ -207,6 +209,40 @@ Handover (
   }
 
   return Protocol;
+}
+
+STATIC
+EXTRAS_USB_DISK_PLATFORM_PROTOCOL *
+Platform (
+  VOID
+  )
+{
+  EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Protocol;
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gExtrasUsbDiskPlatformProtocolGuid, NULL, (VOID **)&Protocol)) ||
+      (Protocol->RegionCount > USB_DISK_REGIONS))
+  {
+    return NULL;
+  }
+
+  return Protocol;
+}
+
+VOID
+FirmwareVersion (
+  OUT CHAR8  *Text,
+  IN  UINTN  Size
+  )
+{
+  CONST CHAR16  *Version;
+  UINTN         Index;
+
+  Version = PcdGetPtr (PcdFirmwareVersionString);
+  for (Index = 0; (Index + 1 < Size) && (Version[Index] != L'\0'); Index++) {
+    Text[Index] = ((Version[Index] >= L' ') && (Version[Index] < 0x7F)) ? (CHAR8)Version[Index] : '?';
+  }
+
+  Text[Index] = '\0';
 }
 
 STATIC
@@ -401,7 +437,7 @@ Start (
     }
   }
 
-  Status = SessionRun (mHiiHandle, mPort, Handover (), Storage, ReadOnly);
+  Status = SessionRun (mHiiHandle, mPort, Handover (), Storage, ReadOnly, Platform (), NULL);
   DEBUG ((DEBUG_ERROR, "UsbDiskMode: did not start: %r\n", Status));
   Message (STRING_TOKEN (STR_DID_NOT_START));
 }
@@ -496,6 +532,134 @@ STATIC EFI_HII_CONFIG_ACCESS_PROTOCOL  mConfigAccess = {
   UsbDiskCallback
 };
 
+//
+// A request of an installer
+//
+
+STATIC AUTO_REQUEST  mRequest;
+STATIC BOOLEAN       mRequestTaken;
+
+STATIC
+EFI_STATUS
+EFIAPI
+AutoTake (
+  IN EXTRAS_USB_DISK_AUTO_PROTOCOL  *This
+  )
+{
+  EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Board;
+  EFI_STATUS                         Status;
+  UINT8                              *Place;
+  UINT8                              *Back;
+
+  Board = Platform ();
+  if ((mPort == NULL) || (mHiiHandle == NULL) || (Board == NULL) || (Handover () == NULL)) {
+    return EFI_NOT_FOUND;
+  }
+
+  //
+  // A page each: some disk drivers want aligned buffers.
+  //
+  Place = AllocatePages (2);
+  if (Place == NULL) {
+    return EFI_NOT_FOUND;
+  }
+
+  Back   = Place + EFI_PAGE_SIZE;
+  Status = Board->PlaceAccess (Board, FALSE, Place);
+  if (EFI_ERROR (Status) || !AutoRequestParse (Place, &mRequest)) {
+    FreePages (Place, 2);
+    return EFI_NOT_FOUND;
+  }
+
+  //
+  // Gone before anything else happens, and only believed when read back:
+  // whatever goes wrong from here on, the next start is a normal one.
+  // The other half of the place is the card of this firmware, which stays.
+  //
+  ZeroMem (Place, USB_DISK_PLACE_SIZE / 2);
+  Status = Board->PlaceAccess (Board, TRUE, Place);
+  if (!EFI_ERROR (Status)) {
+    Status = Board->PlaceAccess (Board, FALSE, Back);
+  }
+
+  if (!EFI_ERROR (Status) && (CompareMem (Place, Back, USB_DISK_PLACE_SIZE) != 0)) {
+    Status = EFI_DEVICE_ERROR;
+  }
+
+  FreePages (Place, 2);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "UsbDiskMode: the request could not be erased, it does not count: %r\n", Status));
+    return EFI_DEVICE_ERROR;
+  }
+
+  DEBUG ((DEBUG_INFO, "UsbDiskMode: request, storage %u, flags 0x%x, %u s\n", mRequest.Storage, mRequest.Flags, mRequest.Timeout));
+  mRequestTaken = TRUE;
+  return EFI_SUCCESS;
+}
+
+STATIC
+VOID
+EFIAPI
+AutoRun (
+  IN EXTRAS_USB_DISK_AUTO_PROTOCOL  *This
+  )
+{
+  EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Board;
+  STORAGE_KIND                       Kind;
+  EFI_STRING_ID                      Reason;
+  UINTN                              Index;
+  UINTN                              Found;
+  BOOLEAN                            ReadOnly;
+
+  Board = Platform ();
+  if (!mRequestTaken || (Board == NULL)) {
+    return;
+  }
+
+  mRequestTaken = FALSE;
+  switch (mRequest.Storage) {
+    case AUTO_STORAGE_EMMC:
+      Kind = StorageEmmc;
+      break;
+    case AUTO_STORAGE_SD:
+      Kind = StorageSdCard;
+      break;
+    default:
+      Kind = StorageNvme;
+      break;
+  }
+
+  mStorageCount = StorageFind (Handover (), mStorage, STORAGE_MAX);
+  Found         = 0;
+  mChosen       = 0;
+  for (Index = 0; Index < mStorageCount; Index++) {
+    if (mStorage[Index].Kind == Kind) {
+      mChosen = Index;
+      Found++;
+    }
+  }
+
+  ReadOnly = (BOOLEAN)((mRequest.Flags & AUTO_REQUEST_WRITE) == 0);
+  Reason   = STRING_TOKEN (STR_AUTO_NOT_STARTED);
+  if (Found == 0) {
+    Reason = STRING_TOKEN (STR_AUTO_NO_STORAGE);
+  } else if (Found > 1) {
+    Reason = STRING_TOKEN (STR_AUTO_TWO);
+  } else if (!ReadOnly && mStorage[mChosen].BlockIo->Media->ReadOnly) {
+    Reason = STRING_TOKEN (STR_IS_READ_ONLY);
+  } else {
+    SessionRun (mHiiHandle, mPort, Handover (), &mStorage[mChosen], ReadOnly, Board, &mRequest);
+  }
+
+  SessionRefuse (mHiiHandle, Board, &mRequest, Reason);
+}
+
+STATIC EXTRAS_USB_DISK_AUTO_PROTOCOL  mAuto = {
+  EXTRAS_USB_DISK_AUTO_REVISION,
+  AutoTake,
+  AutoRun
+};
+
 /**
   The platform has said which port can be a device: show the pages.  On a
   board without one they never appear.
@@ -522,6 +686,8 @@ PortNotify (
                   &mHiiPath,
                   &gEfiHiiConfigAccessProtocolGuid,
                   &mConfigAccess,
+                  &gExtrasUsbDiskAutoProtocolGuid,
+                  &mAuto,
                   NULL
                   );
   if (EFI_ERROR (Status)) {

@@ -52,6 +52,7 @@ typedef struct {
   UINT32     Moved;                      // sent to the host, or written to the disk
   UINT32     Received;                   // taken from the host, written or not
   BOOLEAN    Good;
+  BOOLEAN    Command;                    // a write that was a command, and was carried out
 } TRANSFER;
 
 STATIC
@@ -157,7 +158,11 @@ MoveRead (
 
   while (Left != 0) {
     Count      = MIN (Left, ChunkBlocks);
-    ReadStatus = Disk->Backend.Read (Disk->Backend.Context, Lba, Count, Disk->Chunk[Current]);
+    if (Plan->Place) {
+      ReadStatus = Disk->Backend.Info (Disk->Backend.Context, Disk->Chunk[Current]);
+    } else {
+      ReadStatus = Disk->Backend.Read (Disk->Backend.Context, Lba, Count, Disk->Chunk[Current]);
+    }
 
     if (Sending) {
       Sending = FALSE;
@@ -187,6 +192,59 @@ MoveRead (
   }
 
   return Sending ? Disk->Pipe.WaitIn (Disk->Pipe.Context) : EFI_SUCCESS;
+}
+
+/**
+  Put what arrived on the disk, or do what it says.
+**/
+STATIC
+VOID
+StoreChunk (
+  IN OUT USB_DISK         *Disk,
+  IN     CONST SCSI_PLAN  *Plan,
+  IN OUT TRANSFER         *Transfer,
+  IN     UINT64           Lba,
+  IN     UINT32           Blocks,
+  IN     CONST UINT8      *Data
+  )
+{
+  EFI_STATUS  Status;
+
+  if (Plan->Place) {
+    Status = EFI_NOT_FOUND;
+    if (Blocks == Plan->Blocks) {
+      Status = Disk->Backend.Command (Disk->Backend.Context, Data);
+    }
+
+    if (!EFI_ERROR (Status)) {
+      Transfer->Command = TRUE;
+      Transfer->Moved  += Blocks * Disk->Backend.BlockSize;
+      return;
+    }
+
+    if (Status != EFI_NOT_FOUND) {
+      ScsiSetSense (Disk, SENSE_MEDIUM_ERROR, 0x0C, 0x00);     // the flush for it failed
+      Transfer->Good = FALSE;
+      return;
+    }
+
+    if (Plan->Protected) {
+      Disk->Refused++;
+      ScsiSetSense (Disk, SENSE_DATA_PROTECT, 0x27, 0x00);     // WRITE PROTECTED
+      Transfer->Good = FALSE;
+      return;
+    }
+  }
+
+  Disk->Dirty = TRUE;
+  if (EFI_ERROR (Disk->Backend.Write (Disk->Backend.Context, Lba, Blocks, Data))) {
+    DiskFailed (Disk, 0x0C, Lba);                              // WRITE ERROR
+    Transfer->Good = FALSE;
+    return;
+  }
+
+  Transfer->Moved    += Blocks * Disk->Backend.BlockSize;
+  Disk->BytesWritten += Blocks * Disk->Backend.BlockSize;
 }
 
 /**
@@ -258,16 +316,8 @@ MoveWrite (
 
     Whole = Got / BlockSize;
     if (Transfer->Good && (Whole != 0)) {
-      Disk->Dirty = TRUE;
-      Status      = Disk->Backend.Write (Disk->Backend.Context, Lba, Whole, Disk->Chunk[Current]);
-      if (EFI_ERROR (Status)) {
-        DiskFailed (Disk, 0x0C, Lba);                          // WRITE ERROR
-        Transfer->Good = FALSE;
-      } else {
-        Transfer->Moved    += Whole * BlockSize;
-        Disk->BytesWritten += Whole * BlockSize;
-        Lba                += Whole;
-      }
+      StoreChunk (Disk, Plan, Transfer, Lba, Whole, Disk->Chunk[Current]);
+      Lba += Whole;
     }
 
     if (Next == 0) {
@@ -424,6 +474,7 @@ UsbDiskServeOne (
   Transfer.HostIn     = (BOOLEAN)((Cbw.Flags & BIT7) != 0);
   Transfer.Moved      = 0;
   Transfer.Received   = 0;
+  Transfer.Command    = FALSE;
   Transfer.Good       = ScsiPlanCommand (Disk, Cbw.Cdb, Cbw.CdbLength & 0x1F, &Plan);
 
   DeviceLength = 0;
@@ -512,7 +563,7 @@ UsbDiskServeOne (
   // Ejected only once the data is safe; the host may not have seen the
   // status when the cable goes, so this does not depend on it.
   //
-  if (Plan.Eject && Transfer.Good) {
+  if ((Plan.Eject || Transfer.Command) && Transfer.Good) {
     Disk->Ejected = TRUE;
   }
 

@@ -51,6 +51,19 @@
 #define USB_DISK_RESPONSE_MAX     0x200
 #define USB_DISK_CSW_OFFSET       0x800
 
+//
+// The place of docs/USB-DISK-AUTO.md: a read of exactly this is answered by
+// the driver, a write of exactly this may be a command.
+//
+#define USB_DISK_PLACE_OFFSET  0x7000
+#define USB_DISK_PLACE_SIZE    SIZE_4KB
+#define USB_DISK_REGIONS       4
+
+typedef struct {
+  UINT64    First;
+  UINT64    End;                         // not included
+} USB_DISK_REGION;
+
 #define CBW_SIGNATURE  0x43425355        // "USBC"
 #define CSW_SIGNATURE  0x53425355        // "USBS"
 #define CBW_LENGTH     31
@@ -74,6 +87,20 @@ typedef struct {
   BOOLEAN       ReadOnly;
   CONST CHAR8   *Product;                // INQUIRY product, 16 characters shown
   CONST CHAR8   *Serial;
+
+  //
+  // Blocks the host cannot write.
+  //
+  UINT32             RegionCount;
+  USB_DISK_REGION    Region[USB_DISK_REGIONS];
+
+  //
+  // The place, USB_DISK_PLACE_SIZE bytes: fill in the answer; act on a
+  // command, EFI_NOT_FOUND when it is none.  Both NULL: an ordinary disk.
+  // After a command the disk is ejected.
+  //
+  EFI_STATUS    (*Info)(VOID *Context, VOID *Buffer);
+  EFI_STATUS    (*Command)(VOID *Context, CONST VOID *Buffer);
 } USB_DISK_BACKEND;
 
 //
@@ -122,6 +149,8 @@ typedef struct {
   BOOLEAN             RemovalPrevented;
   BOOLEAN             Ejected;           // the host ejected the disk
   BOOLEAN             Dirty;             // written since the last good flush
+  UINT64              ReadEnd;           // the block after the last read
+  UINT32              Transfers;         // reads and writes
 
   //
   // For the page on the screen.
@@ -152,6 +181,8 @@ typedef struct {
   BOOLEAN       Fua;
   BOOLEAN       Flush;                   // SYNCHRONIZE CACHE, stop, eject
   BOOLEAN       Eject;
+  BOOLEAN       Place;                   // exactly the place
+  BOOLEAN       Protected;               // write it only if it is a command
 } SCSI_PLAN;
 
 #define SENSE_NO_SENSE         0x0

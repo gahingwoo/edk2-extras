@@ -5,6 +5,8 @@
 #
 #  The platform installs gExtrasUsbDevicePortProtocolGuid for its port and
 #  gExtrasDiskHandoverProtocolGuid for its variable store; see README.md.
+#  With gExtrasUsbDiskPlatformProtocolGuid an installer on the PC can ask for
+#  the mode, once: docs/USB-DISK-AUTO.md.
 #
 #  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
 #
@@ -20,6 +22,8 @@
   ENTRY_POINT                    = UsbDiskModeEntry
 
 [Sources]
+  AutoSession.c
+  AutoSession.h
   BulkOnly.c
   Dwc3Device.c
   Dwc3Device.h
@@ -68,6 +72,8 @@
   gEfiSdMmcPassThruProtocolGuid         ## SOMETIMES_CONSUMES
   gExtrasDiskHandoverProtocolGuid       ## SOMETIMES_CONSUMES
   gExtrasUsbDevicePortProtocolGuid      ## CONSUMES
+  gExtrasUsbDiskAutoProtocolGuid        ## PRODUCES
+  gExtrasUsbDiskPlatformProtocolGuid    ## SOMETIMES_CONSUMES
 
 [Guids]
   gEfiHiiPlatformSetupFormsetGuid
@@ -76,6 +82,9 @@
 [FixedPcd]
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString  ## CONSUMES
 
 [Depex]
   gEfiHiiDatabaseProtocolGuid AND gEfiVariableArchProtocolGuid

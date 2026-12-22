@@ -76,6 +76,7 @@ typedef UINTN      EFI_STATUS;
 
 #define ZeroMem(p, n)       memset ((p), 0, (n))
 #define CopyMem(d, s, n)    memcpy ((d), (s), (n))
+#define CompareMem(a, b, n)  memcmp ((a), (b), (n))
 #define LShiftU64(v, n)     ((UINT64)(v) << (n))
 #define RShiftU64(v, n)     ((UINT64)(v) >> (n))
 #define MultU64x32(a, b)    ((UINT64)(a) * (UINT32)(b))
@@ -88,6 +89,24 @@ typedef UINTN      EFI_STATUS;
 #define MicroSecondDelay(n)  ((void)(n))
 #define WriteBackInvalidateDataCacheRange(p, n)  ((void)(p), (void)(n))
 #define InvalidateDataCacheRange(p, n)           ((void)(p), (void)(n))
+
+/* BaseLib's: CRC-32, IEEE */
+static inline UINT32
+CalculateCrc32 (CONST VOID *Buffer, UINTN Length)
+{
+  CONST UINT8  *P = Buffer;
+  UINT32       Crc = ~0u;
+  int          Bit;
+
+  while (Length-- != 0) {
+    Crc ^= *P++;
+    for (Bit = 0; Bit < 8; Bit++) {
+      Crc = (Crc >> 1) ^ ((Crc & 1) ? 0xEDB88320u : 0);
+    }
+  }
+
+  return ~Crc;
+}
 
 UINT32
 MmioRead32 (

@@ -673,6 +673,131 @@ Eject (void)
   TestDiskFree (&D, &U);
 }
 
+//
+// docs/USB-DISK-AUTO.md: the place at 0x7000, and what the host cannot write
+//
+static UINT32      InfoReads, CommandWrites;
+static EFI_STATUS  CommandAnswer;
+
+static EFI_STATUS
+PlaceInfo (VOID *C, VOID *Buffer)
+{
+  (void)C;
+  InfoReads++;
+  memset (Buffer, 0xA5, USB_DISK_PLACE_SIZE);
+  return EFI_SUCCESS;
+}
+
+static EFI_STATUS
+PlaceCommand (VOID *C, CONST VOID *Buffer)
+{
+  (void)C;
+  CommandWrites++;
+  return ((CONST UINT8 *)Buffer)[0] == 'C' ? CommandAnswer : EFI_NOT_FOUND;
+}
+
+static void
+Place (UINT32 BlockSize)
+{
+  UINT8   Cdb[16], Was[4096];
+  UINT32  At = 0x7000 / BlockSize, Count = 4096 / BlockSize, Bs = BlockSize, i;
+
+  Setup (Bs, 4096, 0, 4096, 1024);
+  U.Backend.Info     = PlaceInfo;
+  U.Backend.Command  = PlaceCommand;
+  InfoReads          = CommandWrites = 0;
+  CommandAnswer      = EFI_SUCCESS;
+  memcpy (Was, D.Data + 0x7000, 4096);
+  memset (Copy, 0xA5, 4096);
+
+  Rw10 (Cdb, 0x28, At, Count);                        // exactly it: the answer, twice
+  for (i = 0; i < 2; i++) {
+    CHECK (Run (Cdb, 10, TRUE, 4096, Buf, 0) == EFI_SUCCESS);
+    PASSED (0);
+    CHECK (memcmp (Buf, Copy, 4096) == 0 && InfoReads == i + 1 && D.Reads == 0);
+  }
+
+  Rw10 (Cdb, 0x28, 0, At + 2 * Count);                // around it: the disk
+  CHECK (Run (Cdb, 10, TRUE, (At + 2 * Count) * Bs, Buf, 0) == EFI_SUCCESS);
+  CHECK (memcmp (Buf, D.Data, (At + 2 * Count) * Bs) == 0);
+  Rw10 (Cdb, 0x28, At - Count, Count);                // a copy in steps of 4 KiB: the disk
+  CHECK (Run (Cdb, 10, TRUE, 4096, Buf, 0) == EFI_SUCCESS);
+  Rw10 (Cdb, 0x28, At, Count);
+  CHECK (Run (Cdb, 10, TRUE, 4096, Buf, 0) == EFI_SUCCESS);
+  CHECK (memcmp (Buf, Was, 4096) == 0 && InfoReads == 2);
+  Rw10 (Cdb, 0x28, At, Count + 1);
+  CHECK (Run (Cdb, 10, TRUE, 4096 + Bs, Buf, 0) == EFI_SUCCESS);
+  CHECK (memcmp (Buf, D.Data + 0x7000, 4096 + Bs) == 0 && InfoReads == 2);
+
+  memset (Buf, 'x', 4096);                            // no command: an ordinary write
+  Rw10 (Cdb, 0x2A, At, Count);
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  PASSED (0);
+  CHECK (CommandWrites == 1 && memcmp (D.Data + 0x7000, Buf, 4096) == 0);
+
+  //
+  // The same with the place, and more, protected
+  //
+  memcpy (D.Data + 0x7000, Was, 4096);
+  U.Backend.RegionCount     = 2;
+  U.Backend.Region[0].First = 0x5000 / Bs;
+  U.Backend.Region[0].End   = 0x10000 / Bs;
+  U.Backend.Region[1].First = 0x20000 / Bs;
+  U.Backend.Region[1].End   = 0x40000 / Bs;
+  memcpy (Copy, D.Data, 4096 * Bs);
+  D.Writes = 0;
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  FAILED (4096);
+  Sense (7, 0x27, 0);
+  CHECK (CommandWrites == 2);
+
+  static CONST struct { UINT32 First, Bytes; BOOLEAN Ok; } W[] = {
+    { 0x5000, 0x1000, FALSE }, { 0x4000, 0x2000, FALSE }, { 0xF000, 0x1000, FALSE }, { 0xF000, 0x2000, FALSE },
+    { 0x0000, 0x80000, FALSE }, { 0x10000, 0x11000, FALSE }, { 0x3F000, 0x1000, FALSE }, { 0x6000, 0x2000, FALSE },
+    { 0x0000, 0x5000, TRUE }, { 0x10000, 0x10000, TRUE }, { 0x40000, 0x1000, TRUE }, { 0x4000, 0x1000, TRUE }
+  };
+
+  for (i = 0; i < sizeof (W) / sizeof (W[0]); i++) {
+    UINT32  Writes = D.Writes;
+
+    Rw10 (Cdb, 0x2A, W[i].First / Bs, W[i].Bytes / Bs);
+    CHECK (Run (Cdb, 10, FALSE, W[i].Bytes, Buf, W[i].Bytes) == EFI_SUCCESS);
+    if (W[i].Ok) {
+      PASSED (0);
+      CHECK (memcmp (D.Data + W[i].First, Buf, W[i].Bytes) == 0);
+    } else {
+      FAILED (W[i].Bytes);
+      Sense (7, 0x27, 0);
+      CHECK (D.Writes == Writes);
+    }
+  }
+
+  CHECK (memcmp (D.Data + 0x5000, Copy + 0x5000, 0xB000) == 0 && memcmp (D.Data + 0x20000, Copy + 0x20000, 0x20000) == 0);
+
+  //
+  // Commands.  Half of one is none; one whose flush fails does not end it.
+  //
+  memset (Buf, 'C', 4096);
+  Rw10 (Cdb, 0x2A, At, Count);
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 2048 + 512) == EFI_SUCCESS);
+  CHECK (H.Csw[12] == 1 && CommandWrites == 2 && !U.Ejected);
+  CommandAnswer = EFI_DEVICE_ERROR;
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  CHECK (H.Csw[12] == 1 && CommandWrites == 3 && !U.Ejected);
+  Sense (3, 0x0C, 0);
+  U.Backend.ReadOnly = TRUE;                          // a read-only disk takes none
+  CommandAnswer      = EFI_SUCCESS;
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  FAILED (4096);
+  CHECK (CommandWrites == 3 && !U.Ejected);
+  U.Backend.ReadOnly = FALSE;
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  PASSED (0);
+  CHECK (CommandWrites == 4 && U.Ejected);
+  CHECK (memcmp (D.Data + 0x7000, Was, 4096) == 0);
+  TestDiskFree (&D, &U);
+}
+
 static void
 BigDisk (void)
 {
@@ -867,6 +992,8 @@ main (void)
   DiskErrors ();
   ResetInTheMiddle ();
   Eject ();
+  Place (512);
+  Place (4096);
   BigDisk ();
   ControlRequests ();
   Fuzz ();
