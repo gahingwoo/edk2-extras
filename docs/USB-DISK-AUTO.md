@@ -15,21 +15,23 @@ larger blocks. "The block" is always the same 4096 bytes:
 
 > **bytes 0x7000 to 0x7FFF, sectors 56 to 63**
 
-It has three uses: the request on the firmware's storage, the info block and
-commands on the open USB disk, and the info block inside a firmware image.
-Each structure is 512 bytes with a CRC-32 (IEEE, as in GPT and zlib) of bytes
-0 to 507 at byte 508. The other 3584 bytes are zero.
+On the firmware's storage its first sector (56) holds the request and its
+fifth (60) the card of the firmware. On the open USB disk a read of the block
+returns the info block and a write can be a command. Each structure is 512
+bytes with a CRC-32 (IEEE, as in GPT and zlib) of bytes 0 to 507 at byte 508.
+The rest of the block is zero.
 
 ## The steps
 
-1. **Does this firmware know the contract?** Read the block from the firmware
-   image (or over MaskROM from the board). `USBDINFO` with a good CRC and
-   request version 1 or later: yes. Anything else: use the classic transfer.
-   The place counts from sector 0 of the disk: in an image file that starts at
-   sector 34 it is at byte 0x2C00, and one that starts at sector 64 has none.
-2. Over MaskROM: write the firmware, then **the request last**, 8 sectors at
-   sector 56 of the storage the firmware starts from. An image that starts at
-   sector 34 covers this place; one that starts at sector 64 does not.
+1. **Does this firmware know the contract?** Read its card, sector 60 (see
+   "The card"), from the firmware image, or over MaskROM from the board. A good
+   card with request version 1 or later: yes. Anything else: use the classic
+   transfer.
+2. Over MaskROM: write the firmware, then **the request last**, at sector 56
+   of the storage the firmware starts from. Write all 8 sectors: the request,
+   three sectors of zeros, and sectors 60 to 63 from the firmware image. An
+   image that starts at sector 34 covers this place; one that starts at sector
+   64 does not.
    ROCK 4D: this is the SPI NOR flash, not the disk to be written.
 3. Reset the board. Wait for the USB disk with your token in its serial number.
 4. Open it, read the info block, compare token and board, read the protected
@@ -39,6 +41,8 @@ Each structure is 512 bytes with a CRC-32 (IEEE, as in GPT and zlib) of bytes
 7. No disk within the timeout plus 40 seconds: classic transfer. With the
    request flag "MaskROM at timeout" the board is back in MaskROM by itself.
 
+A storage with 4096-byte blocks is refused by the app; the firmware can show one.
+
 ## The request
 
 | Byte | Size | Field |
@@ -47,7 +51,7 @@ Each structure is 512 bytes with a CRC-32 (IEEE, as in GPT and zlib) of bytes
 | 8 | 4 | version, 1 |
 | 12 | 4 | storage: 1 eMMC, 2 SD card, 3 NVMe |
 | 16 | 4 | flags, below |
-| 20 | 4 | timeout in seconds, 30 to 600 |
+| 20 | 4 | timeout in seconds, 30 to 600; the app uses 300 |
 | 24 | 16 | token: random, not all zero, new for every request |
 | 40 | 468 | zero |
 | 508 | 4 | CRC-32 |
@@ -64,8 +68,7 @@ The board then starts as always and writes nothing.
 
 **One shot.** A valid request is erased, flushed and read back before
 anything else happens. If it cannot be erased, the mode does not start. A
-crash or power cut later therefore leads to a normal start. The firmware puts
-its stored info block in the same place.
+crash or power cut later therefore leads to a normal start. The card stays.
 
 If the storage is not there, or there are two of that kind, the screen says so
 for 10 seconds and the board takes the timeout action.
@@ -78,9 +81,17 @@ for 10 seconds and the board takes the timeout action.
 | manufacturer | `UEFI` | same |
 | product | `eMMC USB disk`, `SD USB disk`, `NVMe USB disk` | same |
 | serial number | 56 digits: board (8), unit (16), token (32) | unit (16) |
+| SCSI INQUIRY vendor | `UEFI` | same |
+| SCSI INQUIRY product | the USB product above; never more than 16 characters | same |
+| SCSI INQUIRY revision | `1.0` | same |
+| SCSI unit serial number (page 80h) | the USB serial number | same |
 
 All digits are 0-9 and A-F. Do not match on the USB ID alone: take the
-manufacturer, the product and the serial number.
+manufacturer, the product and the serial number. The systems' disk lists show
+the INQUIRY strings.
+
+The disk is removable and has exactly the size of the storage: for an eMMC its
+user area, without the boot partitions. It is one logical unit.
 
 | Board | ID | Firmware on | Protected sectors (end not included) |
 |---|---|---|---|
@@ -120,14 +131,35 @@ just before you.
 | 156 | 4 | idle limit in seconds |
 | 160 | 32 | board name, ASCII |
 | 192 | 64 | firmware version, ASCII |
-| 256 | 252 | zero |
+| 256 | 16 | zero here; see "The card" |
+| 272 | 236 | zero |
 | 508 | 4 | CRC-32 |
 
-In a firmware image and on the board's storage the same structure has flags,
-storage, link, size, token, unit and code zero; its regions are those of the
-firmware's own storage. Take the regions from the running session.
+## The card
 
-**A session started from the menu** has no token of yours. The firmware makes
+Sector 60 of a firmware image, and of the storage it was written to, holds the
+same structure with session fields (flags, storage, link, size, block size,
+token, unit, code, timeout) zero, the regions of the firmware's own storage,
+and:
+
+| Byte | Size | Field |
+|---|---|---|
+| 256 | 8 | first byte of the firmware's FIT on its storage |
+| 264 | 4 | 4096 |
+| 268 | 4 | CRC-32 of the 4096 bytes there |
+
+**Check that CRC against the same storage or image.** The first 4 KiB of the
+FIT have the build time and the sizes and hashes of its parts. A card left
+over from another firmware, for example beside an older one that was written
+from sector 64 on, does not match and does not count. The build puts the card
+in; the firmware never writes it. Sector 60 is at byte 0x7800 of an image that
+starts at sector 0, and at 0x3400 of one that starts at sector 34.
+
+For the running session only the info block counts, not the card.
+
+## A session from the menu
+
+A session started from the menu has no token of yours. The firmware makes
 one, and the screen shows six digits. Read them from the info block, show them
 in the app, and let the user confirm that the board shows the same. The other
 way round, typing them in, works too. Then use the token from the info block.
@@ -148,12 +180,25 @@ way round, typing them in, works too. Then use the token from the info block.
 - A new image must not have partitions in the protected regions.
 - **Whole disk** removes the protection for this session. The firmware runs
   from memory, loads nothing from the disk, has saved its settings and stopped
-  saving, and ends with a plain reset. The saved settings are
-  overwritten with the image. Broken off in the middle, the
-  board may only start into MaskROM, or need its button.
+  saving, and ends with a plain reset. The saved settings are overwritten
+  with the image. The order below matters.
 - A successful status means that the disk took the data, a successful
-  SYNCHRONIZE CACHE or command that it was flushed.
+  SYNCHRONIZE CACHE or command that it was flushed. The disk reports a write
+  cache that is on (MODE SENSE page 08h, WCE = 1), alone and in "all pages",
+  so that every system sends SYNCHRONIZE CACHE.
 - Read back with uncached reads. Mount nothing while you write.
+
+### The order for a whole disk
+
+What stands at sector 64 while the session breaks off decides whether MaskROM
+can still be reached (see "MaskROM"). So, on the firmware's storage:
+
+1. write zeros to sectors 64 to 71, and flush;
+2. write everything but sectors 64 to 71 of the image, and flush;
+3. verify;
+4. write sectors 64 to 71 of the image, flush, and read them back.
+
+Until step 4 there is no loader, and the boot ROM ends in MaskROM by itself.
 
 ## Ending
 
@@ -183,21 +228,43 @@ The session also ends by itself. Everything written is flushed first.
 | no read or write | the idle limit, 600 s | the timeout action |
 | Esc twice on the board | at once | restart |
 
+The timeout cannot fire while the app writes: it counts only before the info
+block is read and while the PC is gone, and each read or write restarts the
+idle limit. After the end the disk leaves the bus, like a pulled cable. A
+later write fails with an I/O error or "no such device", never with success,
+and nothing of it is stored. A write without a status counts as not stored.
+Everything confirmed earlier was flushed before the restart.
+
 A PC that only looks at the disk, as every system does, does not count. Read
 the info block at least every 5 minutes during a long pause. These limits do
 not apply to a session from the menu.
 
-**MaskROM** uses the reset that "Reset to MaskROM" in the boot menu uses:
+A power cycle afterwards starts the board normally.
 
-| Board | How | From the menu |
-|---|---|---|
-| TaishanPi 3M | boot mode register, then TF-A resets into the boot ROM | in use |
-| CM5-IO, ROCK 4D | the same code as the TaishanPi 3M | not recorded as tested |
-| TaishanPi 4M | boot mode register, then a soft reset | in use |
-| TaishanPi 1M | boot mode register, then a reset | tested |
+## MaskROM
 
-The request is one shot as well: a power cycle starts the board normally. The
-MaskROM device appears on the same port with the SoC's own USB ID.
+The end into MaskROM uses the reset of "Reset to MaskROM" in the boot menu:
+EF08A53Ch in the boot mode register, then a reset. Who acts on the register?
+
+| SoC | Register | First loader stage (DDR init, from sector 64) | Boot ROM itself |
+|---|---|---|---|
+| RK3576: 3M, CM5-IO, ROCK 4D | 26024040h | yes | yes, says TF-A: it hands the value on in OS_REG0 for the boot ROM |
+| RK3588: 4M | FD588080h | yes | not known |
+| RK3566: 1M | FDC20200h | yes | not known |
+
+"Yes" for the first stage was read from the code in our images: it compares
+the register with the value and returns to the boot ROM, which then waits on
+USB. That stage comes from the disk. So:
+
+| At sector 64 | The end into MaskROM |
+|---|---|
+| our loader: every session without "whole disk", and ROCK 4D always (its loader is on the SPI flash) | works, as from the menu |
+| no loader: a whole disk session before step 4 | works: the boot ROM finds nothing to start. An SD card with a loader for the same SoC would start instead: take it out |
+| the new image's loader with Rockchip's DDR init, such as Armbian's | expected to work, the same check |
+| another loader, or half a one | do not rely on it |
+
+The menu entry has been used on the TaishanPi 3M, 4M and 1M; no test of it is
+recorded for the CM5-IO and the ROCK 4D. No whole disk case has run on a board.
 
 ## After the restart
 
@@ -217,7 +284,8 @@ on the new EFI system partition.
 | TaishanPi 4M | Armbian request 2047, FIT from 2048, settings 15872 to 16255 |
 | TaishanPi 1M | slot 8192, FIT from 20480 with the settings at 26368, Armbian request 30719 |
 
-The images of the 3M, 4M and 1M were checked: sectors 34 to 63 are zero.
+The images of the 3M, 4M and 1M were checked: sectors 34 to 63 are zero
+before the build puts the card in.
 It is a whole 4 KiB erase block of the SPI flash and a whole block of a disk
 with 4096-byte blocks. A partition may in theory start at sector 34; no image
 used on these boards does.
@@ -262,7 +330,7 @@ request, eMMC, write + whole disk + MaskROM at timeout, 300 s
 command, end into MaskROM
   55534244434d44000100000002000000101112131415161718191a1b1c1d1e1f
   CRC-32 47CC0AFE
-stored info block, TaishanPi 4M
-  55534244494e464f01000000010088350100000000000000000000000000000000000000000000000000000002000000004400000000000000fe0f00000000000000100000000000000090000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000580200005461697368616e506920344d
-  CRC-32 55E3DC38
+card, TaishanPi 4M, FIT head of 4096 zeros
+  55534244494e464f01000000010088350100000000000000000000000000000000000000000000000000000002000000004400000000000000fe0f00000000000000100000000000000090000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000580200005461697368616e506920344d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000010000011001cc7
+  CRC-32 B10ED458
 ```
