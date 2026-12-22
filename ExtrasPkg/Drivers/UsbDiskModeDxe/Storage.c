@@ -63,12 +63,21 @@ STATIC
 BOOLEAN
 StorageKind (
   IN  EFI_DEVICE_PATH_PROTOCOL  *Path,
+  IN  BOOLEAN                   Removable,
   OUT STORAGE_KIND              *Kind
   )
 {
   BOOLEAN  Found;
 
+  //
+  // EmbeddedPkg's MmcDxe names a card by its controller's registers alone.
+  //
   Found = FALSE;
+  if (Removable && (DevicePathType (Path) == HARDWARE_DEVICE_PATH) && (DevicePathSubType (Path) == HW_MEMMAP_DP)) {
+    *Kind = StorageSdCard;
+    Found = TRUE;
+  }
+
   for ( ; !IsDevicePathEnd (Path); Path = NextDevicePathNode (Path)) {
     if (DevicePathType (Path) == MESSAGING_DEVICE_PATH) {
       switch (DevicePathSubType (Path)) {
@@ -145,7 +154,7 @@ StorageFind (
     Media = BlockIo->Media;
     if (Media->LogicalPartition || !Media->MediaPresent || (Media->LastBlock == 0) ||
         (Media->BlockSize < 512) || (Media->BlockSize > SIZE_4KB) ||
-        ((Media->BlockSize & (Media->BlockSize - 1)) != 0) || !StorageKind (Path, &Kind))
+        ((Media->BlockSize & (Media->BlockSize - 1)) != 0) || !StorageKind (Path, Media->RemovableMedia, &Kind))
     {
       continue;
     }
