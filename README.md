@@ -1,9 +1,11 @@
 # edk2-extras
 
-Board-independent EDK2 drivers shared by the Rockchip UEFI ports
-([edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) and others). They
-work through GOP, HII and the pointer protocols only, so any platform with a
-screen can use them.
+Board-independent EDK2 drivers for the Rockchip UEFI ports. They work
+through GOP, HII and the pointer protocols only, so any platform with a
+screen can use them. [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi)
+and [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588) build them from
+this repository; [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) still
+has its own copies.
 
 ## What is in it
 
