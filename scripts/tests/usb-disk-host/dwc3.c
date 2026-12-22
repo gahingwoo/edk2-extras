@@ -169,6 +169,7 @@ static TEST_DISK    D;
 static USB_DISK     U;
 static DWC3_DEVICE  Dev;
 static BOOLEAN      StopServing;
+static UINT32       BusErrors;
 
 static void
 Yield (void)
@@ -536,6 +537,27 @@ HostMain (void)
   CHECK (Control (0x80, 0, 0, 0, 2, Back) == 2 && Back[0] == 1);
   ReadWrite (9);
 
+  //
+  // The controller could not store a chunk: nothing of it reaches the disk,
+  // no status is sent, and the driver leaves the bus.
+  //
+  Rw10 (Cdb, 0x2A, 2000, 128);
+  MakeCbw (Cbw, 80, 128 * 512, FALSE, Cdb, 10);
+  CHECK (BulkOut (Cbw, 31, &n));
+  memcpy (Back, D.Data + 2000 * 512, 128 * 512);
+  CHECK (WaitFor (2));
+  M[2].Trb->Size    = 0;
+  M[2].Trb->Control &= ~1u;
+  M[2].Trb          = NULL;
+  EpEv (2, 1, 8 | 1);
+  for (n = 0; n < 5 && BusErrors == 0; n++) {
+    Yield ();
+  }
+
+  CHECK (BusErrors == 1 && memcmp (Back, D.Data + 2000 * 512, 128 * 512) == 0);
+  Enumerate (4);
+  ReadWrite (10);
+
   memset (Cdb, 0, 16);                              // eject
   Cdb[0] = 0x1B;
   Cdb[4] = 2;
@@ -597,7 +619,12 @@ main (void)
     U.Pipe.MaxPacket = Dev.Pipe.MaxPacket;
     Status           = UsbDiskServeOne (&U);
     if (EFI_ERROR (Status)) {
-      CHECK (Status == EFI_ABORTED);
+      if (Status == EFI_DEVICE_ERROR) {
+        BusErrors++;
+      } else {
+        CHECK (Status == EFI_ABORTED);
+      }
+
       UsbDiskReset (&U);
     }
   }

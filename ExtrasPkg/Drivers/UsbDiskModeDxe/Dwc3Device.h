@@ -51,6 +51,7 @@ typedef struct {
   VOID       *Buffer;
   UINT32     Length;                     // as programmed
   UINT32     Done;                       // bytes moved by the last transfer
+  BOOLEAN    BusError;                   // it hit a memory bus error: the data is not to be used
 } DWC3_ENDPOINT;
 
 typedef enum {

@@ -137,6 +137,7 @@
 #define EVENT_DEVICE_TYPE(e)     (((e) >> 8) & 0xF)
 #define EVENT_EP_COMPLETE        1
 #define EVENT_EP_NOT_READY       3
+#define COMPLETE_BUS_ERROR       BIT0
 #define NOT_READY_DATA           1
 #define NOT_READY_STATUS         2
 #define EVENT_DISCONNECT         0
@@ -284,6 +285,7 @@ StartTransfer (
   Device->Ep[Ep].Buffer   = Buffer;
   Device->Ep[Ep].Length   = Length;
   Device->Ep[Ep].Done     = 0;
+  Device->Ep[Ep].BusError = FALSE;
   return EFI_SUCCESS;
 }
 
@@ -763,6 +765,10 @@ EndpointEvent (
   Size                  = Trb->Size;
   Device->Ep[Ep].Active = FALSE;
   Device->Ep[Ep].Done   = Device->Ep[Ep].Length - MIN (Size & TRB_SIZE_MASK, Device->Ep[Ep].Length);
+  if ((EVENT_EP_STATUS (Event) & COMPLETE_BUS_ERROR) != 0) {
+    Device->Ep[Ep].BusError = TRUE;
+    Device->LinkErrors++;
+  }
 
   if (Ep <= EP_CONTROL_IN) {
     ControlComplete (Device, Ep, Size);
@@ -887,6 +893,15 @@ PipeFinish (
       return Status;
     }
   } while (Device->Ep[Ep].Active);
+
+  if (Device->Ep[Ep].BusError) {
+    //
+    // What is in the buffer is anybody's guess: it must not reach the disk.
+    // The command ends here without a status, which the PC takes as failed.
+    //
+    Device->Failed = "memory bus error";
+    return EFI_DEVICE_ERROR;
+  }
 
   return EFI_SUCCESS;
 }

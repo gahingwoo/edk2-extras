@@ -65,6 +65,7 @@
   gEfiHiiConfigAccessProtocolGuid       ## PRODUCES
   gEfiHiiPopupProtocolGuid              ## CONSUMES
   gEfiPartitionInfoProtocolGuid         ## SOMETIMES_CONSUMES
+  gEfiSdMmcPassThruProtocolGuid         ## SOMETIMES_CONSUMES
   gExtrasDiskHandoverProtocolGuid       ## SOMETIMES_CONSUMES
   gExtrasUsbDevicePortProtocolGuid      ## CONSUMES
 

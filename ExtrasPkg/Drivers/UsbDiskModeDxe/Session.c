@@ -29,15 +29,20 @@
 #include "LinkWatch.h"
 
 #include <Guid/MdeModuleHii.h>
+#include <IndustryStandard/Emmc.h>
+#include <Library/DevicePathLib.h>
 #include <Library/DmaLib.h>
 #include <Library/PcdLib.h>
 #include <Library/TimerLib.h>
+#include <Protocol/SdMmcPassThru.h>
 #include <Protocol/SimpleTextIn.h>
 #include <Protocol/SimpleTextOut.h>
 
 #define TICK_MS          50
 #define DRAW_MS          500
 #define PORT_MS          1000
+#define PORT_CONFIRM_MS  100             // look again this soon when something seems to have changed
+#define PORT_CONFIRM     3               // and believe it when seen this many times in a row
 #define SPEED_MS         2000            // the transfer rate is over this long
 #define ASK_MS           10000           // how long "press Esc again" stands
 #define EJECT_MS         1500            // for the PC to finish after an eject
@@ -58,6 +63,11 @@
 #define ROW_ASK         15
 #define ROW_COUNT       16
 
+//
+// eMMC device status (JESD84-B51, 6.13), the errors of a write.
+//
+#define EMMC_STATUS_WRITE_ERRORS  (BIT31 | BIT30 | BIT26 | BIT20 | BIT19)  // range, alignment, protected, controller, general
+
 typedef enum {
   EndNone,
   EndEjected,
@@ -73,6 +83,8 @@ typedef struct {
   EFI_BLOCK_IO_PROTOCOL              *BlockIo;
   UINT32                             MediaId;
   BOOLEAN                            ReadOnly;
+  EFI_SD_MMC_PASS_THRU_PROTOCOL      *Emmc;          // to ask an eMMC how a write went, else NULL
+  UINT8                              EmmcSlot;
 
   USB_DISK                           Disk;
   DWC3_DEVICE                        Device;
@@ -80,6 +92,8 @@ typedef struct {
   EFI_EVENT                          Tick;
 
   EXTRAS_USB_DEVICE_PORT_STATE       PortState;
+  EXTRAS_USB_DEVICE_PORT_STATE       PortSeen;       // a change that is not believed yet
+  UINTN                              PortSeenCount;
   BOOLEAN                            HighSpeedOnly;
   BOOLEAN                            FellBack;       // SuperSpeed was tried and did not work
   BOOLEAN                            NoSuperPhy;     // the SuperSpeed PHY did not come up
@@ -142,6 +156,84 @@ DiskRead (
                              );
 }
 
+/**
+  Find the way to an eMMC's status register.
+**/
+STATIC
+VOID
+EmmcStatusInit (
+  IN OUT SESSION  *Session
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Path;
+  EFI_HANDLE                Handle;
+
+  Session->Emmc = NULL;
+  Path          = DevicePathFromHandle (Session->Storage->Handle);
+  if ((Session->Storage->Kind != StorageEmmc) || (Path == NULL) ||
+      EFI_ERROR (gBS->LocateDevicePath (&gEfiSdMmcPassThruProtocolGuid, &Path, &Handle)) ||
+      EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiSdMmcPassThruProtocolGuid, (VOID **)&Session->Emmc)))
+  {
+    Session->Emmc = NULL;
+    return;
+  }
+
+  if (EFI_ERROR (Session->Emmc->GetSlotNumber (Session->Emmc, Path, &Session->EmmcSlot))) {
+    Session->Emmc = NULL;
+  }
+}
+
+/**
+  Whether the eMMC took the last write.
+
+  A write that the eMMC could not program, or refused because the area is
+  write protected, is no error on its bus.  It is said in the device status
+  only, which EmmcDxe does not read: ask for it (SEND_STATUS).  An eMMC that
+  does not answer the question is not asked again, and its writes count as
+  they did without it.
+**/
+STATIC
+EFI_STATUS
+EmmcWriteStatus (
+  IN OUT SESSION  *Session,
+  IN     UINT64   Lba
+  )
+{
+  EFI_STATUS                           Status;
+  EFI_SD_MMC_COMMAND_BLOCK             Command;
+  EFI_SD_MMC_STATUS_BLOCK              Response;
+  EFI_SD_MMC_PASS_THRU_COMMAND_PACKET  Packet;
+
+  if (Session->Emmc == NULL) {
+    return EFI_SUCCESS;
+  }
+
+  ZeroMem (&Command, sizeof (Command));
+  ZeroMem (&Response, sizeof (Response));
+  ZeroMem (&Packet, sizeof (Packet));
+  Command.CommandIndex    = EMMC_SEND_STATUS;
+  Command.CommandType     = SdMmcCommandTypeAc;
+  Command.ResponseType    = SdMmcResponseTypeR1;
+  Command.CommandArgument = (UINT32)(Session->EmmcSlot + 1) << 16;   // the address SdMmcPciHcDxe gives it
+  Packet.SdMmcCmdBlk      = &Command;
+  Packet.SdMmcStatusBlk   = &Response;
+  Packet.Timeout          = 1000 * 1000;                             // us
+
+  Status = Session->Emmc->PassThru (Session->Emmc, Session->EmmcSlot, &Packet, NULL);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_WARN, "UsbDiskMode: the eMMC does not say how a write went: %r\n", Status));
+    Session->Emmc = NULL;
+    return EFI_SUCCESS;
+  }
+
+  if ((Response.Resp0 & EMMC_STATUS_WRITE_ERRORS) != 0) {
+    DEBUG ((DEBUG_ERROR, "UsbDiskMode: the eMMC did not take the write at %lu, status 0x%08x\n", Lba, Response.Resp0));
+    return EFI_DEVICE_ERROR;
+  }
+
+  return EFI_SUCCESS;
+}
+
 STATIC
 EFI_STATUS
 DiskWrite (
@@ -151,20 +243,26 @@ DiskWrite (
   IN CONST VOID  *Buffer
   )
 {
-  SESSION  *Session;
+  SESSION     *Session;
+  EFI_STATUS  Status;
 
   Session = Context;
   if (Session->ReadOnly) {
     return EFI_WRITE_PROTECTED;          // checked before; this is the last line
   }
 
-  return Session->BlockIo->WriteBlocks (
-                             Session->BlockIo,
-                             Session->MediaId,
-                             Lba,
-                             (UINTN)Blocks * Session->BlockIo->Media->BlockSize,
-                             (VOID *)Buffer
-                             );
+  Status = Session->BlockIo->WriteBlocks (
+                               Session->BlockIo,
+                               Session->MediaId,
+                               Lba,
+                               (UINTN)Blocks * Session->BlockIo->Media->BlockSize,
+                               (VOID *)Buffer
+                               );
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  return EmmcWriteStatus (Session, Lba);
 }
 
 STATIC
@@ -476,8 +574,29 @@ SessionPort (
   if ((State.Attached == Session->PortState.Attached) &&
       (!State.Attached || (State.Orientation == Session->PortState.Orientation)))
   {
+    Session->PortSeenCount = 0;
     return;
   }
+
+  //
+  // One look is not enough to act on.  A PC with USB PD talks on the CC line,
+  // and a measurement that falls into a message reads as "nothing there";
+  // acting on it would pull the disk from under a PC that is writing.
+  //
+  if ((Session->PortSeenCount == 0) || (State.Attached != Session->PortSeen.Attached) ||
+      (State.Orientation != Session->PortSeen.Orientation))
+  {
+    Session->PortSeen      = State;
+    Session->PortSeenCount = 0;
+  }
+
+  Session->PortSeenCount++;
+  if (Session->PortSeenCount < PORT_CONFIRM) {
+    Session->NextPort = Session->Now + PORT_CONFIRM_MS;
+    return;
+  }
+
+  Session->PortSeenCount = 0;
 
   DEBUG ((DEBUG_INFO, "UsbDiskMode: %a, orientation %u\n", State.Attached ? "plugged in" : "unplugged", State.Orientation));
   if (State.Attached && !Session->PortState.Attached) {
@@ -877,6 +996,8 @@ SessionRun (
     SessionFinish (Session);
   }
 
+  EmmcStatusInit (Session);
+  EmmcWriteStatus (Session, 0);          // reading clears the errors of earlier commands
   Session->MediaId                = Session->BlockIo->Media->MediaId;
   Session->Disk.Chunk[0]          = (UINT8 *)(UINTN)Buffers;
   Session->Disk.Chunk[1]          = Session->Disk.Chunk[0] + USB_DISK_CHUNK_SIZE;
