@@ -264,12 +264,14 @@ EF08A53Ch in the boot mode register, then a reset. Who acts on the register?
 | SoC | Register | First loader stage (DDR init, from sector 64) | Boot ROM itself |
 |---|---|---|---|
 | RK3576: 3M, CM5-IO, ROCK 4D | 26024040h | yes | yes, says TF-A: it hands the value on in OS_REG0 for the boot ROM |
-| RK3588: 4M | FD588080h | yes | not known |
-| RK3566: 1M | FDC20200h | yes | not known |
+| RK3588: 4M | FD588080h | yes | no, says U-Boot |
+| RK3566: 1M | FDC20200h | yes | no, says U-Boot |
 
-"Yes" for the first stage was read from the code in our images: it compares
-the register with the value and returns to the boot ROM, which then waits on
-USB. That stage comes from the disk. So:
+"Yes" for the first stage was read from the code in our images: as its very
+first step it compares the register with the value and returns to the boot
+ROM, without a reset, and the boot ROM then waits on USB. U-Boot's bootrom.c
+says of the boot ROM in general that it never looks at the register. The first
+stage comes from the disk. So:
 
 | At sector 64 | The end into MaskROM |
 |---|---|
