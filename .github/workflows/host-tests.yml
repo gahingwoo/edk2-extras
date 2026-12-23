@@ -2,7 +2,7 @@ name: host-tests
 
 on:
   push:
-  pull_request:
+    branches: [main]    # branches and pull requests: contributor.yml
   workflow_dispatch:
 
 jobs:
