@@ -175,6 +175,11 @@ Without them the keyboard works the same and clicks act as Enter.
 build -p ExtrasPkg/ExtrasPkg.dsc -a AARCH64 -t GCC -b RELEASE
 ```
 
+## Help
+
+Test, build and send a change: [CONTRIBUTING](CONTRIBUTING.md)
+([简体中文](CONTRIBUTING.zh-CN.md)).
+
 ## License
 
 BSD-2-Clause-Patent, see [LICENSE](LICENSE). The glyph bitmaps in
