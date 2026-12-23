@@ -42,6 +42,8 @@ The rest of the block is zero.
 6. End: write the command "restart", or eject the disk.
 7. No disk within the timeout plus 40 seconds: classic transfer. With the
    request flag "MaskROM at timeout" the board is back in MaskROM by itself.
+   Clear sectors 56 to 59 with it when they still hold a request: the board may
+   never have started, and would take the request in place of the new system.
 
 A storage with 4096-byte blocks is refused by the app; the firmware can show one.
 
@@ -64,7 +66,7 @@ A storage with 4096-byte blocks is refused by the app; the firmware can show one
 | bit 1 | whole disk: nothing is protected, for an image that replaces the firmware. Needs bit 0 |
 | bit 2 | at a timeout go to MaskROM instead of restarting |
 
-Everything is checked: a wrong CRC, an unknown version, storage or flag, a
+All 512 bytes are checked: a wrong CRC, an unknown version, storage or flag, a
 nonzero reserved byte or a timeout out of range means there is no request.
 The board then starts as always and writes nothing.
 
@@ -179,14 +181,21 @@ one, and the screen shows six digits. Read them from the info block, show them
 in the app, and let the user confirm that the board shows the same. The other
 way round, typing them in, works too. Then use the token from the info block.
 
+**Such a session protects nothing**, and has 0 protected regions in its info
+block also on the firmware's own storage. Leave out the regions of the table
+above yourself. Look at the storage field too: the person at the board chose it.
+
 ## Writing
 
 - The disk takes writes in any order from its first byte, whatever is or is
   not on it. The firmware has let go of its partition and file system drivers
   by then: it never reads the partition table again, repairs nothing and
   writes nothing of its own. The new table counts after the restart.
-- Write the partition table last. A session that breaks off then leaves no
-  table that points at half a system.
+- Put a table with only the firmware's partitions in place first, and flush.
+  The old one points at the old system, which the write destroys. Write the
+  real table last, after the rest was read back. A session that breaks off then
+  leaves no table that points at half a system. That matters: the request is
+  gone by then, so after a power cut the firmware starts what the table has.
 - A write command that touches a protected region is refused whole, with
   "write protected". Nothing of it is written. Split your writes at the regions.
 - Protected are the firmware, its settings and the block. Open stay the
@@ -232,7 +241,9 @@ The firmware flushes the disk, answers, leaves the bus after about 1.5 seconds
 and resets 3 seconds later. If the flush fails, the write fails and the session goes on.
 A block with the wrong token or CRC is no command: it is an ordinary write,
 and refused where the place is protected. A read-only session takes no
-commands. Ejecting the disk is the same as "restart".
+commands. Ejecting the disk is the same as "restart",
+also before anything was written: tell the user not to choose "Eject" when macOS
+says that it cannot read the disk.
 
 The session also ends by itself. Everything written is flushed first.
 

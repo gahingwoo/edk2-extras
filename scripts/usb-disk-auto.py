@@ -136,7 +136,7 @@ def main():
             print(show(b))
             at, size, crc = struct.unpack_from('<QII', b, 256)
             if b[:8] == b'USBDINFO' and size:
-                f.seek(at)
+                f.seek(max(0, at + a.offset - CARD))     # an image may start at sector 34
                 same = size == 4096 and zlib.crc32(f.read(size)) == crc
                 print('  and it does' if same else '  BUT ANOTHER FIRMWARE IS THERE')
     else:
