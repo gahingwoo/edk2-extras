@@ -1,7 +1,8 @@
 ## @file
 #  ExtrasPkg: board-independent UEFI drivers shared by the Rockchip ports
-#  (edk2-rk3576 and others).  Nothing in this package touches hardware
-#  directly; the drivers work through GOP, HII and the pointer protocols.
+#  (edk2-rk3576 and others).  The drivers work through GOP, HII and the
+#  pointer protocols; only UsbDiskModeDxe touches hardware, a DWC3 USB
+#  controller the platform hands it.
 #
 #  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
 #
@@ -26,6 +27,14 @@
   #
   gRockchipOnScreenKeyboardProtocolGuid = { 0x9f66333f, 0xfa49, 0x4162, { 0x83, 0xa3, 0x69, 0x48, 0x04, 0x1e, 0xad, 0x83 } }
 
+  #
+  # UsbDiskModeDxe: the USB port that can be a device
+  # (Include/Protocol/UsbDevicePort.h) and the firmware's own writes to a
+  # disk (Include/Protocol/DiskHandover.h).  The platform installs both.
+  #
+  gExtrasUsbDevicePortProtocolGuid = { 0x324103a5, 0xd7fc, 0x4643, { 0xbd, 0x56, 0x42, 0xfb, 0xb6, 0x92, 0x08, 0x52 } }
+  gExtrasDiskHandoverProtocolGuid  = { 0x5d5aee42, 0x9f2f, 0x4ecc, { 0x89, 0xa8, 0x1b, 0x6c, 0x2e, 0x39, 0xe3, 0x3f } }
+
 [Guids]
   gExtrasPkgTokenSpaceGuid = { 0xcca3d87f, 0x3a00, 0x4c37, { 0x98, 0xe3, 0x72, 0xd2, 0xa4, 0xb2, 0xf6, 0xc4 } }
 
@@ -36,6 +45,15 @@
   #
   gExtrasPkgTokenSpaceGuid.PcdDebugReportTitle|"UEFI debug report"|VOID*|0x00000001
   gExtrasPkgTokenSpaceGuid.PcdDebugReportSoc|""|VOID*|0x00000002
+
+  #
+  # UsbDiskModeDxe: the USB vendor and product ID the board shows as a disk.
+  # The default is one of pid.codes' test IDs, which must not go into a
+  # release: register a product ID there (it is free for open source) and
+  # set it here first.
+  #
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId|0x1209|UINT16|0x00000004
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0001|UINT16|0x00000005
 
 [PcdsFixedAtBuild, PcdsPatchableInModule, PcdsDynamic, PcdsDynamicEx]
   #
