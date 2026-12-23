@@ -18,6 +18,10 @@
 [Includes]
   Include
 
+[LibraryClasses]
+  ##  @libraryclass  Which boot entries still have something to start.
+  BootEntryLib|Include/Library/BootEntryLib.h
+
 [Protocols]
   #
   # The on-screen keyboard as seen by a touch screen driver
@@ -44,6 +48,7 @@
   gExtrasUsbDiskAutoProtocolGuid     = { 0xf7b69916, 0x52bc, 0x4f77, { 0x80, 0x6b, 0x54, 0x70, 0xd9, 0xf9, 0x7f, 0xec } }
 
 [Guids]
+  ## Also the vendor GUID of the variable BootEntryDisks (BootEntryLib)
   gExtrasPkgTokenSpaceGuid = { 0xcca3d87f, 0x3a00, 0x4c37, { 0x98, 0xe3, 0x72, 0xd2, 0xa4, 0xb2, 0xf6, 0xc4 } }
 
 [PcdsFixedAtBuild, PcdsPatchableInModule]

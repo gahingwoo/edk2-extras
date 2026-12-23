@@ -141,10 +141,14 @@ def load_option(description, path, active=True, data=b""):
 
 ESP = uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
 BASIC = uuid.UUID("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7")
+LINUX = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 
 
 class Partition:
-    """A FAT partition: files is {"EFI/BOOT/BOOTAA64.EFI": bytes}."""
+    """
+    A FAT partition: files is {"EFI/BOOT/BOOTAA64.EFI": bytes}.  Or, when
+    files is bytes, a partition that starts with them and has no file system.
+    """
 
     def __init__(self, files, kind=ESP, mib=6, name="test"):
         self.files, self.kind, self.sectors, self.name = files, kind, mib * 2048, name
@@ -153,10 +157,15 @@ class Partition:
 
 
 class Disk:
-    """A GPT disk.  bus: "nvme", "usb", "virtio" or, once in a machine, "sd"."""
+    """
+    A GPT disk.  bus: "nvme", "usb", "virtio" or, once in a machine, "sd" or
+    "mmio" (virtio on the platform bus: its device path has no PCI in it, like
+    a storage controller of an SoC).  "usb-later" is a USB disk that is not
+    there until Machine.plug().  areas: {sector: bytes} outside the partitions.
+    """
 
-    def __init__(self, bus, partitions=(), mib=64):
-        self.bus, self.partitions, self.mib = bus, list(partitions), mib
+    def __init__(self, bus, partitions=(), mib=64, areas=None):
+        self.bus, self.partitions, self.mib, self.areas = bus, list(partitions), mib, areas or {}
         start = 2048
         for number, part in enumerate(self.partitions, 1):
             part.number, part.start = number, start
@@ -187,9 +196,12 @@ class Disk:
             f.write(bytes(mbr) + header(1, sectors - 1, 2) + entries)
             f.seek((sectors - 33) * 512)
             f.write(entries + header(sectors - 1, 1, sectors - 33))
+            for sector, data in self.areas.items():
+                f.seek(sector * 512)
+                f.write(data)
             for part in self.partitions:
                 f.seek(part.start * 512)
-                f.write(self._fat(part, scratch))
+                f.write(part.files if isinstance(part.files, bytes) else self._fat(part, scratch))
 
     @staticmethod
     def _fat(part, scratch):
@@ -343,6 +355,8 @@ class Machine:
                 "usb": ["-device", "usb-storage,bus=xhci.0,drive=%s" % drive],
                 "sd": ["-device", "sdhci-pci", "-device", "sd-card,bus=sd-bus,drive=%s" % drive],
                 "virtio": ["-device", "virtio-blk-pci,drive=%s" % drive],
+                "mmio": ["-device", "virtio-blk-device,drive=%s" % drive],
+                "usb-later": [],
             }[disk.bus]
         for device in self.devices:
             command += ["-device", device]
@@ -492,6 +506,20 @@ class Machine:
                 raise Failed("%s: %s" % (command, answer["error"].get("desc")))
             if "return" in answer:
                 return answer["return"]
+
+    def plug(self, index):
+        """Put in the "usb-later" disk that is disks[index]."""
+        self.qmp("device_add", driver="usb-storage", bus="xhci.0", drive="disk%d" % index)
+
+    def rewrite(self, index, disk):
+        """
+        Write disk over disks[index], as an installer does.  The firmware has
+        read the old one: reset the machine after this.
+        """
+        if disk.mib != self.disks[index].mib:
+            raise ValueError("a disk does not change its size")
+        self.disks[index] = disk
+        disk.write(os.path.join(self._scratch, "disk%d" % index), self._scratch)
 
     def _shot(self, name):
         self.shots += 1
