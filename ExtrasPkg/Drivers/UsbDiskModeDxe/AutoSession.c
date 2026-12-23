@@ -35,23 +35,32 @@ AutoRequestParse (
   OUT AUTO_REQUEST  *Request
   )
 {
+  UINT32  Known;
+
   CopyMem (Request, Block, sizeof (*Request));
   if ((CompareMem (Request->Magic, AUTO_REQUEST_MAGIC, sizeof (Request->Magic)) != 0) ||
       (CalculateCrc32 (Request, CRC_BYTES) != Request->Crc32) ||
-      (Request->Version != AUTO_VERSION))
+      (Request->Version == 0) || (Request->Version > AUTO_REQUEST_LAST))
   {
     return FALSE;
   }
 
+  Known = AUTO_REQUEST_FLAGS;
+  if (Request->Version >= 2) {
+    Known |= AUTO_REQUEST_PERSON;
+  }
+
   if ((Request->Storage < AUTO_STORAGE_EMMC) || (Request->Storage > AUTO_STORAGE_NVME) ||
-      ((Request->Flags & ~(UINT32)AUTO_REQUEST_FLAGS) != 0) ||
+      ((Request->Flags & ~Known) != 0) ||
       (Request->Timeout < AUTO_TIMEOUT_MIN) || (Request->Timeout > AUTO_TIMEOUT_MAX))
   {
     return FALSE;
   }
 
-  if (((Request->Flags & AUTO_REQUEST_WHOLE_DISK) != 0) && ((Request->Flags & AUTO_REQUEST_WRITE) == 0)) {
-    return FALSE;
+  if (((Request->Flags & AUTO_REQUEST_WHOLE_DISK) != 0) &&
+      ((Request->Flags & (AUTO_REQUEST_WRITE | AUTO_REQUEST_PERSON)) != AUTO_REQUEST_WRITE))
+  {
+    return FALSE;                        // the firmware is only opened to an installer
   }
 
   return (BOOLEAN)(!AllZero (Request->Token, sizeof (Request->Token)) &&
@@ -109,7 +118,7 @@ AutoInfoSeal (
 {
   CopyMem (Info->Magic, AUTO_INFO_MAGIC, sizeof (Info->Magic));
   Info->Version        = AUTO_VERSION;
-  Info->RequestVersion = AUTO_VERSION;
+  Info->RequestVersion = AUTO_REQUEST_LAST;
   Info->Idle           = AUTO_IDLE;
   Info->Crc32          = CalculateCrc32 (Info, CRC_BYTES);
 }
@@ -177,4 +186,14 @@ AutoWatchCheck (
 
   *Left = Limit - Since;
   return AutoGoOn;
+}
+
+BOOLEAN
+AutoIsOver (
+  IN AUTO_ANSWER  Answer,
+  IN UINT32       RequestFlags
+  )
+{
+  return (BOOLEAN)((Answer == AutoTimeout) ||
+                   ((Answer == AutoIdle) && ((RequestFlags & AUTO_REQUEST_PERSON) == 0)));
 }

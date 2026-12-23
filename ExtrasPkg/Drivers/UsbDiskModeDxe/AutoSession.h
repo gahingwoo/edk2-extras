@@ -19,7 +19,8 @@
 #define AUTO_REQUEST_MAGIC  "USBDAUTO"
 #define AUTO_INFO_MAGIC     "USBDINFO"
 #define AUTO_COMMAND_MAGIC  "USBDCMD"   // and its zero
-#define AUTO_VERSION        1
+#define AUTO_VERSION        1            // of the info block and the commands
+#define AUTO_REQUEST_LAST   2            // the highest request version
 #define AUTO_CARD_OFFSET    0x800        // of the place: sector 60
 #define AUTO_TOKEN_SIZE     16
 
@@ -33,6 +34,7 @@
 #define AUTO_REQUEST_WHOLE_DISK       BIT1
 #define AUTO_REQUEST_TIMEOUT_MASKROM  BIT2
 #define AUTO_REQUEST_FLAGS            (BIT0 | BIT1 | BIT2)
+#define AUTO_REQUEST_PERSON           BIT3   // version 2: somebody uses the disk, no installer
 
 #define AUTO_INFO_SESSION     BIT0
 #define AUTO_INFO_WRITABLE    BIT1
@@ -190,6 +192,16 @@ AutoWatchCheck (
   IN     BOOLEAN     Claimed,
   IN     UINT32      Transfers,
   OUT    UINT64      *Left
+  );
+
+/**
+  Is a session over?  A person may read a file for an hour, so there only a
+  PC that is gone ends it.
+**/
+BOOLEAN
+AutoIsOver (
+  IN AUTO_ANSWER  Answer,
+  IN UINT32       RequestFlags
   );
 
 #endif

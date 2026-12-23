@@ -74,7 +74,7 @@ Requests (void)
   // Good CRC, bad content
   //
   static CONST struct { UINT32 At, Value; } Bad[] = {
-    { 8, 0 }, { 8, 2 }, { 12, 0 }, { 12, 4 }, { 12, ~0u }, { 16, 8 }, { 16, 0x80000001 }, { 16, 2 }, { 16, 6 },
+    { 8, 0 }, { 8, 3 }, { 12, 0 }, { 12, 4 }, { 12, ~0u }, { 16, 8 }, { 16, 0x80000001 }, { 16, 2 }, { 16, 6 },
     { 20, 0 }, { 20, 29 }, { 20, 601 }, { 20, ~0u }, { 40, 1 }, { 504, 0x80000000 }, { 0, 0 }
   };
 
@@ -99,6 +99,22 @@ Requests (void)
     Set32 (Good[i].At, Good[i].Value);
     Reseal ();
     CHECK (AutoRequestParse (Block, &R));
+  }
+
+  //
+  // Version 2: a person.  Not in version 1, and never the whole disk.
+  //
+  static CONST struct { UINT32 Version, Flags; BOOLEAN Ok; } Person[] = {
+    { 1, 8, FALSE }, { 1, 9, FALSE }, { 2, 8, TRUE }, { 2, 9, TRUE }, { 2, 13, TRUE }, { 2, 11, FALSE },
+    { 2, 3, TRUE }, { 2, 16, FALSE }, { 3, 1, FALSE }
+  };
+
+  for (i = 0; i < sizeof (Person) / sizeof (Person[0]); i++) {
+    FromHex (REQUEST_1, 0);
+    Set32 (8, Person[i].Version);
+    Set32 (16, Person[i].Flags);
+    Reseal ();
+    CHECK (AutoRequestParse (Block, &R) == Person[i].Ok);
   }
 
   memset (Block, 0, sizeof (Block));                  // what is there on every board today
@@ -169,7 +185,7 @@ Info (void)
   I.FitBytes = 4096;
   I.FitCrc32 = 0xC71C0011;                            // of 4096 zeros
   AutoInfoSeal (&I);
-  CHECK (I.Crc32 == 0xB10ED458);
+  CHECK (I.Crc32 == 0xC994709D);
 
   AutoCode (Token, Code);
   CHECK (strlen (Code) == 6);
@@ -198,6 +214,9 @@ Watch (void)
   CHECK (AutoWatchCheck (&W, 500000, TRUE, TRUE, 2, &Left) == AutoGoOn);    // works
   CHECK (AutoWatchCheck (&W, 1099999, TRUE, TRUE, 2, &Left) == AutoGoOn);   // idle
   CHECK (AutoWatchCheck (&W, 1100000, TRUE, TRUE, 2, &Left) == AutoIdle);
+
+  CHECK (AutoIsOver (AutoIdle, AUTO_REQUEST_WRITE) && AutoIsOver (AutoTimeout, 0) && !AutoIsOver (AutoGoOn, 0));
+  CHECK (!AutoIsOver (AutoIdle, AUTO_REQUEST_PERSON) && AutoIsOver (AutoTimeout, AUTO_REQUEST_PERSON));
 
   AutoWatchStart (&W, 0, 30);
   CHECK (AutoWatchCheck (&W, 1000, TRUE, TRUE, 1, &Left) == AutoGoOn);

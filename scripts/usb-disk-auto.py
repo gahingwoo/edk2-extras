@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """The structures of docs/USB-DISK-AUTO.md, as a reference.
 
-  usb-disk-auto.py request --storage emmc --write [--whole-disk] [--timeout-maskrom]
+  usb-disk-auto.py request --storage emmc --write [--whole-disk] [--timeout-maskrom] [--person]
                            [--timeout 120] [--token HEX] OUT
   usb-disk-auto.py command restart|maskrom --token HEX OUT
   usb-disk-auto.py stamp --board tspi4m IMAGE    put the card into a firmware image
@@ -27,7 +27,7 @@ BOARDS = {
     'tspi4m': (0x35880001, 'TaishanPi 4M', [(34, 0x7FF), (0x800, 0x4800)], 0x800),
     'tspi1m': (0x35660001, 'TaishanPi 1M', [(34, 0x2000), (0x5000, 0x77FF)], 0x5000),
 }
-WRITE, WHOLE_DISK, TIMEOUT_MASKROM = 1, 2, 4
+WRITE, WHOLE_DISK, TIMEOUT_MASKROM, PERSON = 1, 2, 4, 8
 
 
 def seal(head):
@@ -37,7 +37,7 @@ def seal(head):
 
 
 def request(storage, flags, timeout, token):
-    return seal(struct.pack('<8sIIII16s', b'USBDAUTO', 1, STORAGE[storage], flags, timeout, token))
+    return seal(struct.pack('<8sIIII16s', b'USBDAUTO', 2 if flags & PERSON else 1, STORAGE[storage], flags, timeout, token))
 
 
 def command(what, token):
@@ -46,7 +46,7 @@ def command(what, token):
 
 def card(board, fit_head):
     ident, name, regions, fit = BOARDS[board]
-    head = struct.pack('<8sIIIIIIQII', b'USBDINFO', 1, ident, 1, 0, 0, 0, 0, 0, len(regions))
+    head = struct.pack('<8sIIIIIIQII', b'USBDINFO', 1, ident, 2, 0, 0, 0, 0, 0, len(regions))
     for first, end in regions:
         head += struct.pack('<QQ', first * SECTOR, end * SECTOR)
     head = head.ljust(152, b'\0') + struct.pack('<II', 0, 600) + name.encode().ljust(96, b'\0')
@@ -84,6 +84,7 @@ def main():
     c.add_argument('--write', action='store_true')
     c.add_argument('--whole-disk', action='store_true')
     c.add_argument('--timeout-maskrom', action='store_true')
+    c.add_argument('--person', action='store_true', help='somebody uses the disk: version 2')
     c.add_argument('--timeout', type=int, default=120)
     c.add_argument('--token', type=bytes.fromhex)
     c.add_argument('out')
@@ -107,9 +108,9 @@ def main():
         if a.what == 'command':
             block = command(a.command, token)
         else:
-            if not 30 <= a.timeout <= 600 or (a.whole_disk and not a.write):
-                sys.exit('timeout is 30 to 600 s, and --whole-disk needs --write')
-            flags = WRITE * a.write | WHOLE_DISK * a.whole_disk | TIMEOUT_MASKROM * a.timeout_maskrom
+            if not 30 <= a.timeout <= 600 or (a.whole_disk and (not a.write or a.person)):
+                sys.exit('timeout is 30 to 600 s, and --whole-disk needs --write and no --person')
+            flags = WRITE * a.write | WHOLE_DISK * a.whole_disk | TIMEOUT_MASKROM * a.timeout_maskrom | PERSON * a.person
             block = request(a.storage, flags, a.timeout, token)
         with open(a.out, 'wb') as f:
             f.write(block)
@@ -144,6 +145,7 @@ def main():
         for name, b in (('request, eMMC, write, 120 s', request('emmc', WRITE, 120, token)),
                         ('request, eMMC, write + whole disk + MaskROM at timeout, 300 s',
                          request('emmc', 7, 300, token)),
+                        ('request, eMMC, a person, read only, 600 s', request('emmc', PERSON, 600, token)),
                         ('command, end into MaskROM', command('maskrom', token)),
                         ('card, TaishanPi 4M, FIT head of 4096 zeros', card('tspi4m', bytes(4096)))):
             used = len(b[:508].rstrip(b'\0'))

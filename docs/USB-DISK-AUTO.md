@@ -55,7 +55,7 @@ A storage with 4096-byte blocks is refused by the app; the firmware can show one
 | Byte | Size | Field |
 |---|---|---|
 | 0 | 8 | `USBDAUTO` |
-| 8 | 4 | version, 1 |
+| 8 | 4 | version: 1, or 2 for bit 3 of the flags |
 | 12 | 4 | storage: 1 eMMC, 2 SD card, 3 NVMe |
 | 16 | 4 | flags, below |
 | 20 | 4 | timeout in seconds, 30 to 600; the app uses 300 |
@@ -68,6 +68,7 @@ A storage with 4096-byte blocks is refused by the app; the firmware can show one
 | bit 0 | the PC can write; without it the disk is read only |
 | bit 1 | whole disk: nothing is protected, for an image that replaces the firmware. Needs bit 0 |
 | bit 2 | at a timeout go to MaskROM instead of restarting |
+| bit 3 | version 2 only: a person uses the disk, see "A session for a person". Not with bit 1 |
 
 Everything is checked: a wrong CRC, an unknown version, storage or flag, a
 nonzero reserved byte or a timeout out of range means there is no request.
@@ -186,9 +187,29 @@ one, and the screen shows six digits. Read them from the info block, show them
 in the app, and let the user confirm that the board shows the same. The other
 way round, typing them in, works too. Then use the token from the info block.
 
+## A session for a person
+
+With bit 3 the program on the PC only starts the mode, and somebody copies
+files or repairs a system with the PC's own tools. The card says whether the
+firmware takes it: request version 2 or later. Different from an installer's
+session:
+
+- The program needs no rights and never opens the disk. The disk has the token
+  in its serial number.
+- With bit 0, writes are taken at once, without a read of the info block. The
+  protected regions stay refused, "write protected". Without bit 0 every write
+  is refused, and the disk says that it is read only.
+- There is no idle limit. The timeout counts while no PC uses the disk: before
+  it is plugged in, after the cable came out, and while the PC sleeps. Use 600
+  seconds.
+- Ejecting the disk on the PC ends it, and the board restarts. So do Esc twice on
+  the board and the command "restart".
+
+A disk with 4096-byte blocks may be shown.
+
 ## Writing
 
-- In a session that a request started, **every write is refused until the info
+- In an installer's session, **every write is refused until the info
   block was read** ("write protected"). A PC, or the host of a virtual machine,
   that gets the disk first can mount and read it, but changes nothing. The disk
   does not report itself as write protected meanwhile, because systems remember
@@ -356,10 +377,13 @@ request, eMMC, write, 120 s
 request, eMMC, write + whole disk + MaskROM at timeout, 300 s
   555342444155544f0100000001000000070000002c010000101112131415161718191a1b1c1d1e1f
   CRC-32 B9D6A653
+request, eMMC, a person, read only, 600 s
+  555342444155544f02000000010000000800000058020000101112131415161718191a1b1c1d1e1f
+  CRC-32 CD944343
 command, end into MaskROM
   55534244434d44000100000002000000101112131415161718191a1b1c1d1e1f
   CRC-32 47CC0AFE
 card, TaishanPi 4M, FIT head of 4096 zeros
-  55534244494e464f01000000010088350100000000000000000000000000000000000000000000000000000002000000004400000000000000fe0f00000000000000100000000000000090000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000580200005461697368616e506920344d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000010000011001cc7
-  CRC-32 B10ED458
+  55534244494e464f01000000010088350200000000000000000000000000000000000000000000000000000002000000004400000000000000fe0f00000000000000100000000000000090000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000580200005461697368616e506920344d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000010000011001cc7
+  CRC-32 C994709D
 ```

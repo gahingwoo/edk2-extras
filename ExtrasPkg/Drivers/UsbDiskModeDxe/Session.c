@@ -467,7 +467,7 @@ SessionProtect (
   Backend              = &Session->Disk.Backend;
   Backend->Info        = DiskInfo;
   Backend->Command     = DiskCommand;
-  Backend->Locked      = (BOOLEAN)(Session->Request != NULL);
+  Backend->Locked      = (BOOLEAN)((Session->Request != NULL) && ((Session->Request->Flags & AUTO_REQUEST_PERSON) == 0));
   Backend->RegionCount = Session->RegionCount;
   for (Index = 0; Index < Session->RegionCount; Index++) {
     Backend->Region[Index].First = DivU64x32 (Session->Region[Index].First, Backend->BlockSize);
@@ -935,14 +935,17 @@ SessionIdle (
     }
 
     if ((Session->Request != NULL) && !Session->Disk.Ejected &&
-        (AutoWatchCheck (
+        AutoIsOver (
+          AutoWatchCheck (
            &Session->Auto,
            Session->Now,
            (BOOLEAN)(Present && (Session->Device.Function.Configuration != 0)),
-           Session->Claimed,
+           (BOOLEAN)(Session->Claimed || ((Session->Request->Flags & AUTO_REQUEST_PERSON) != 0)),
            Session->Disk.Transfers,
            &Session->AutoLeft
-           ) != AutoGoOn))
+           ),
+          Session->Request->Flags
+          ))
     {
       Session->End       = EndTimeout;
       Session->ToMaskrom = (BOOLEAN)((Session->Request->Flags & AUTO_REQUEST_TIMEOUT_MASKROM) != 0);
