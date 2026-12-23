@@ -1,1 +1,4 @@
 scripts/tests/*/*-host
+/Build/
+/Conf/
+__pycache__/
