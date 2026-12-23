@@ -706,6 +706,7 @@ PlaceInfo (VOID *C, VOID *Buffer)
 {
   (void)C;
   InfoReads++;
+  U.Backend.Locked = FALSE;                           // as Session.c
   memset (Buffer, 0xA5, USB_DISK_PLACE_SIZE);
   return EFI_SUCCESS;
 }
@@ -817,6 +818,48 @@ Place (UINT32 BlockSize)
   PASSED (0);
   CHECK (CommandWrites == 4 && U.Ejected);
   CHECK (memcmp (D.Data + 0x7000, Was, 4096) == 0);
+  TestDiskFree (&D, &U);
+}
+
+//
+// A session an installer asked for, before the installer is there: a PC that
+// mounts what it finds changes nothing.
+//
+static void
+Locked (void)
+{
+  UINT8   Cdb[16];
+  UINT32  Writes;
+
+  Setup (512, 4096, 0, 4096, 1024);
+  U.Backend.Info    = PlaceInfo;
+  U.Backend.Command = PlaceCommand;
+  U.Backend.Locked  = TRUE;
+  CommandAnswer     = EFI_SUCCESS;
+  Writes            = D.Writes;
+  memset (Buf, 'x', 4096);
+
+  Rw10 (Cdb, 0x2A, 0, 8);
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  FAILED (4096);
+  Sense (7, 0x27, 0);
+  Rw10 (Cdb, 0x2A, 56, 8);                            // the place, no command
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  FAILED (4096);
+  Sense (7, 0x27, 0);
+  Rw10 (Cdb, 0x28, 0, 8);                             // reading is free, and unlocks nothing
+  CHECK (Run (Cdb, 10, TRUE, 4096, Copy, 0) == EFI_SUCCESS);
+  PASSED (0);
+  CHECK (U.Backend.Locked && D.Writes == Writes);
+
+  Rw10 (Cdb, 0x28, 56, 8);
+  CHECK (Run (Cdb, 10, TRUE, 4096, Copy, 0) == EFI_SUCCESS);
+  PASSED (0);
+  memset (Buf, 'x', 4096);
+  Rw10 (Cdb, 0x2A, 0, 8);
+  CHECK (Run (Cdb, 10, FALSE, 4096, Buf, 4096) == EFI_SUCCESS);
+  PASSED (0);
+  CHECK (memcmp (D.Data, Buf, 4096) == 0);
   TestDiskFree (&D, &U);
 }
 
@@ -1017,6 +1060,7 @@ main (void)
   Eject ();
   Place (512);
   Place (4096);
+  Locked ();
   BigDisk ();
   ControlRequests ();
   Fuzz ();

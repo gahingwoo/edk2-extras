@@ -20,6 +20,7 @@
 #define AUTO_INFO_MAGIC     "USBDINFO"
 #define AUTO_COMMAND_MAGIC  "USBDCMD"   // and its zero
 #define AUTO_VERSION        1
+#define AUTO_CARD_OFFSET    0x800        // of the place: sector 60
 #define AUTO_TOKEN_SIZE     16
 
 #define AUTO_STORAGE_EMMC  1
@@ -111,6 +112,15 @@ BOOLEAN
 AutoRequestParse (
   IN  CONST VOID    *Block,
   OUT AUTO_REQUEST  *Request
+  );
+
+/**
+  Why a block that AutoRequestParse refuses is no request, for the log.
+  Block is USB_DISK_PLACE_SIZE bytes.
+**/
+CONST CHAR8 *
+AutoRequestNote (
+  IN CONST VOID  *Block
   );
 
 /**

@@ -538,6 +538,7 @@ STATIC EFI_HII_CONFIG_ACCESS_PROTOCOL  mConfigAccess = {
 
 STATIC AUTO_REQUEST  mRequest;
 STATIC BOOLEAN       mRequestTaken;
+STATIC CONST CHAR8   *mSaid;             // why there was no request
 
 /**
   Read or write the place on the storage this firmware was started from.
@@ -593,6 +594,7 @@ AutoTake (
 {
   EXTRAS_USB_DISK_PLATFORM_PROTOCOL  *Board;
   EFI_STATUS                         Status;
+  CONST CHAR8                        *Note;
   UINT8                              *Place;
   UINT8                              *Back;
 
@@ -612,6 +614,15 @@ AutoTake (
   Back   = Place + EFI_PAGE_SIZE;
   Status = PlaceAccess (Board, FALSE, Place);
   if (EFI_ERROR (Status) || !AutoRequestParse (Place, &mRequest)) {
+    //
+    // Said once: the platform asks again when more disks are connected.
+    //
+    Note = EFI_ERROR (Status) ? "the firmware's storage cannot be read (yet)" : AutoRequestNote (Place);
+    if (Note != mSaid) {
+      mSaid = Note;
+      DEBUG ((DEBUG_INFO, "UsbDiskMode: not asked for: %a: %r\n", Note, Status));
+    }
+
     FreePages (Place, 2);
     return EFI_NOT_FOUND;
   }

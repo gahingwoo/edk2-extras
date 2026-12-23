@@ -364,7 +364,7 @@ PlanBlocks (
   }
 
   Plan->Place     = IsPlace (Disk, Phase, Lba, Blocks);
-  Plan->Protected = (BOOLEAN)((Phase == ScsiPhaseWrite) && IsProtected (Disk, Lba, Blocks));
+  Plan->Protected = (BOOLEAN)((Phase == ScsiPhaseWrite) && (Disk->Backend.Locked || IsProtected (Disk, Lba, Blocks)));
   if (Plan->Protected && !Plan->Place) {
     Disk->Refused++;
     return Refuse (Disk, SENSE_DATA_PROTECT, 0x27, 0x00);      // WRITE PROTECTED

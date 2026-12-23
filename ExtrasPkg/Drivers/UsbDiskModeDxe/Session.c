@@ -356,7 +356,12 @@ DiskInfo (
   FirmwareVersion (Info->Firmware, sizeof (Info->Firmware));
   AutoInfoSeal (Info);
 
-  Session->Claimed = TRUE;
+  if (!Session->Claimed) {
+    DEBUG ((DEBUG_INFO, "UsbDiskMode: the installer read who this is, link %u Mb/s\n", Info->LinkMbps));
+  }
+
+  Session->Claimed             = TRUE;
+  Session->Disk.Backend.Locked = FALSE;
   return EFI_SUCCESS;
 }
 
@@ -462,6 +467,7 @@ SessionProtect (
   Backend              = &Session->Disk.Backend;
   Backend->Info        = DiskInfo;
   Backend->Command     = DiskCommand;
+  Backend->Locked      = (BOOLEAN)(Session->Request != NULL);
   Backend->RegionCount = Session->RegionCount;
   for (Index = 0; Index < Session->RegionCount; Index++) {
     Backend->Region[Index].First = DivU64x32 (Session->Region[Index].First, Backend->BlockSize);

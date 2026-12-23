@@ -58,6 +58,29 @@ AutoRequestParse (
                    AllZero (Request->Zero, sizeof (Request->Zero)));
 }
 
+CONST CHAR8 *
+AutoRequestNote (
+  IN CONST VOID  *Block
+  )
+{
+  CONST UINT8  *Bytes;
+
+  Bytes = Block;
+  if (CompareMem (Bytes, AUTO_REQUEST_MAGIC, 8) == 0) {
+    return "the request at sector 56 is damaged, or not one this firmware knows";
+  }
+
+  if (!AllZero (Bytes, sizeof (AUTO_REQUEST))) {
+    return "sector 56 holds something else than a request";
+  }
+
+  if (CompareMem (Bytes + AUTO_CARD_OFFSET, AUTO_INFO_MAGIC, 8) == 0) {
+    return "no request at sector 56 (the card at sector 60 only says that this firmware takes one)";
+  }
+
+  return "no request at sector 56";
+}
+
 UINT32
 AutoCommandParse (
   IN CONST VOID   *Block,

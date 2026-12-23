@@ -103,8 +103,16 @@ Requests (void)
 
   memset (Block, 0, sizeof (Block));                  // what is there on every board today
   CHECK (!AutoRequestParse (Block, &R));
+  CHECK (strcmp (AutoRequestNote (Block), "no request at sector 56") == 0);
+  memcpy (Block + 0x800, AUTO_INFO_MAGIC, 8);         // a firmware with its card, and nobody asked
+  CHECK (!AutoRequestParse (Block, &R));
+  CHECK (strstr (AutoRequestNote (Block), "the card at sector 60 only") != NULL);
+  memcpy (Block, AUTO_REQUEST_MAGIC, 8);
+  CHECK (!AutoRequestParse (Block, &R));
+  CHECK (strstr (AutoRequestNote (Block), "damaged") != NULL);
   memset (Block, 0xFF, sizeof (Block));
   CHECK (!AutoRequestParse (Block, &R));
+  CHECK (strstr (AutoRequestNote (Block), "something else") != NULL);
 }
 
 static void

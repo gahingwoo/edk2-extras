@@ -101,6 +101,12 @@ typedef struct {
   //
   EFI_STATUS    (*Info)(VOID *Context, VOID *Buffer);
   EFI_STATUS    (*Command)(VOID *Context, CONST VOID *Buffer);
+
+  //
+  // Refuse every write but a command.  Info clears it: the installer is
+  // there, and not only a PC that mounts what it finds.
+  //
+  BOOLEAN       Locked;
 } USB_DISK_BACKEND;
 
 //

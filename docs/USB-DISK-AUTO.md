@@ -8,8 +8,13 @@ starts the new system.
 
 Status: this text is the interface. The firmware side is on the branches
 `usb-disk-auto` of edk2-extras, edk2-rk3576, edk2-rk3588 and quartz64_uefi.
-Its parser, rules and SCSI part pass their tests on a PC; nothing of it has
-run on a board yet.
+Its parser, rules and SCSI part pass their tests on a PC, and the way from the
+request to the session runs in QEMU (`scripts/tests/qemu-boot` of edk2-rk3576).
+On a board (TaishanPi 3M) only a read-only session from the menu has run.
+
+**The card starts nothing.** Only a request at sector 56 does, and it is gone
+after one start. A board with the card at sector 60 alone starts as always;
+the log then says "not asked for".
 
 `scripts/usb-disk-auto.py` makes and decodes every block described here.
 All numbers are little endian. A sector is 512 bytes, also on disks with
@@ -105,7 +110,9 @@ real system yet:
 | Linux, `lsblk -o VENDOR,MODEL` | `Rockchip`, `USB Disk eMMC` |
 | Linux, `/dev/disk/by-id/` | `usb-Rockchip_USB_Disk_eMMC_` and the serial number |
 
-The disk is removable and has exactly the size of the storage: for an eMMC its
+The disk is removable (RMB in INQUIRY), so Linux and Windows treat it like a
+USB stick; writing to the whole disk still needs administrator rights on every
+system. It has exactly the size of the storage: for an eMMC its
 user area, without the boot partitions. It is one logical unit.
 
 | Board | ID | Firmware on | Protected sectors (end not included) |
@@ -181,7 +188,12 @@ way round, typing them in, works too. Then use the token from the info block.
 
 ## Writing
 
-- The disk takes writes in any order from its first byte, whatever is or is
+- In a session that a request started, **every write is refused until the info
+  block was read** ("write protected"). A PC, or the host of a virtual machine,
+  that gets the disk first can mount and read it, but changes nothing. The disk
+  does not report itself as write protected meanwhile, because systems remember
+  that.
+- After that the disk takes writes in any order from its first byte, whatever is or is
   not on it. The firmware has let go of its partition and file system drivers
   by then: it never reads the partition table again, repairs nothing and
   writes nothing of its own. The new table counts after the restart.
