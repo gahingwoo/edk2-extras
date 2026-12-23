@@ -1,9 +1,11 @@
 # edk2-extras
 
-Board-independent EDK2 drivers shared by the Rockchip UEFI ports
-([edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) and others). They
-work through GOP, HII and the pointer protocols, so any platform with a
-screen can use them. USB disk mode also needs a DWC3 USB controller.
+Board-independent EDK2 drivers for the Rockchip UEFI ports. They work
+through GOP, HII and the pointer protocols only, so any platform with a
+screen can use them. [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi)
+and [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588) build them from
+this repository; [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) still
+has its own copies. USB disk mode also needs a DWC3 USB controller.
 
 ## What is in it
 
@@ -178,9 +180,15 @@ Without them the keyboard works the same and clicks act as Enter.
 build -p ExtrasPkg/ExtrasPkg.dsc -a AARCH64 -t GCC -b RELEASE
 ```
 
+## Help
+
+Test, build and send a change: [CONTRIBUTING](CONTRIBUTING.md)
+([简体中文](CONTRIBUTING.zh-CN.md)).
+
 ## License
 
 BSD-2-Clause-Patent, see [LICENSE](LICENSE). The glyph bitmaps in
 `ZhHansGlyphs.c` are a subset of GNU Unifont, under
 `OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0`
-(`ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt`).
+(`ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt`). `ScreenshotDxe` contains
+LodePNG, under the Zlib licence.

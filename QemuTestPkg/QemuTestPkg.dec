@@ -1,0 +1,21 @@
+## @file
+#  QemuTestPkg: what a firmware image needs to be driven by a test in QEMU's
+#  AArch64 "virt" machine, and the scripts that drive it (Scripts/).
+#  For test images only; no release image contains any of it.  README.md.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x0001001B
+  PACKAGE_NAME                   = QemuTestPkg
+  PACKAGE_GUID                   = c7dcbd1e-3c3b-4d1c-9c55-50f1b21f66b5
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[Protocols]
+  gQemuTestMailboxProtocolGuid = { 0x5f0b7f5e, 0x3f0e, 0x4b7e, { 0x9a, 0x51, 0x0d, 0x0c, 0x4e, 0x3d, 0x68, 0x21 } }

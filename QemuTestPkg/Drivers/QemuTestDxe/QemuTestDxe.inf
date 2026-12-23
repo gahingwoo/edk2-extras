@@ -1,0 +1,49 @@
+## @file
+#  The part of a test image that talks to the test on the host.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = QemuTestDxe
+  FILE_GUID                      = 6b8a3a51-6f6a-4c6b-8a5c-52b0f8f5d0c7
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = QemuTestEntry
+
+[Sources]
+  QemuTestDxe.c
+
+[Packages]
+  ExtrasPkg/ExtrasPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OvmfPkg/OvmfPkg.dec
+  QemuTestPkg/QemuTestPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  QemuFwCfgLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gEfiAbsolutePointerProtocolGuid         ## PRODUCES
+  gEfiGraphicsOutputProtocolGuid          ## SOMETIMES_CONSUMES
+  gExtrasDiskHandoverProtocolGuid         ## SOMETIMES_PRODUCES
+  gExtrasUsbDevicePortProtocolGuid        ## SOMETIMES_PRODUCES
+  gQemuTestMailboxProtocolGuid            ## PRODUCES
+  gRockchipOnScreenKeyboardProtocolGuid   ## SOMETIMES_CONSUMES
+
+[Guids]
+  gEfiEndOfDxeEventGroupGuid
+
+[Depex]
+  gEfiTimerArchProtocolGuid AND gEfiCpuArchProtocolGuid

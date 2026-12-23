@@ -1,0 +1,30 @@
+name: contributor
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contributor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contributor:
+    uses: ./.github/workflows/contributor-check.yml
+    with:
+      # Only what must not become public blocks: secrets, private names, home
+      # folder paths, unknown binaries.  The rest is a remark.
+      always: |
+        python3 .github/repo-policy/check.py --commits "$BASE..$HEAD_COMMIT" --changed-since "$BASE" --hints licence,spdx,large,email,address,link,dash,trailer
+      code: |
+        make -C scripts/tests/osk-toggle-host run
+        make -C scripts/tests/usb-disk-host run
+        python3 scripts/gen-zh-hans-font.py check
+      run-it-yourself: |
+        make -C scripts/tests/osk-toggle-host run
+        make -C scripts/tests/usb-disk-host run
+        python3 scripts/gen-zh-hans-font.py check
