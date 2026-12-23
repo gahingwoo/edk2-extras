@@ -553,11 +553,24 @@ class Machine:
                 raise Failed("the on-screen keyboard did not open (%.1f %% of the screen changed)" % (changed * 100))
             self.quiet(0.5)
 
-    def letter_key(self):
-        """Where a letter (about T, Y or U) is on the docked keyboard, in the picture."""
+    def letter_key(self, place=lambda x, y: (x, y)):
+        """
+        Where a letter (about T, Y or U) is on the docked keyboard, on the
+        panel.  The keyboard is at the bottom, or at the top when the text
+        cursor is under it: the screen says which, on a black picture.
+        place() turns a point of the picture into one of the panel.
+        """
         found = re.findall(r"OnScreenKeyboard: screen (\d+)x(\d+), keyboard (\d+) high", self.text)
         width, height, high = map(int, found[-1])
-        return width // 2, height - high * 7 // 14
+        self.quiet(0.5)
+        across, _, data = self.pixels()
+        for y in (height - high // 2, high // 2):
+            at = place(width // 2, y)
+            spots = [place(width // 2 + dx, y + dy) for dx in (-9, 0, 9) for dy in (-9, 0, 9)]
+            if all(max(data[3 * (b * across + a):][:3]) > 16 for a, b in spots):
+                return at
+        self._shot("no-keyboard")
+        raise Failed("no keyboard at the bottom or at the top")
 
     # -- the touch screen (Include/Protocol/QemuTestMailbox.h) --
 
