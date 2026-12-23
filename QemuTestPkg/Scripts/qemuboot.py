@@ -652,12 +652,25 @@ def case(name, **options):
     return wrap
 
 
+# Now and then QEMU's SD card does not identify itself to EDK2's PCI SD driver
+# (which no board here uses), and there is no card in that start.
+NO_SD_CARD = re.compile(r"SdCardIdentification: Executing \w+ fails")
+
+
 def run_case(one, options, prepare):
+    for _ in range(3):
+        done, no_card = run_once(one, options, prepare)
+        if done[1] in ("pass", "not run") or not no_card:
+            break
+    return done
+
+
+def run_once(one, options, prepare):
     folder = os.path.join(options.out, one.name)
     os.makedirs(folder, exist_ok=True)
     begin = time.time()
     if begin > options.until:
-        return one, "not run", "no time left", 0
+        return (one, "not run", "no time left", 0), False
     one.deadline = begin + one.limit
     machine = None
     result, detail = "pass", ""
@@ -682,7 +695,8 @@ def run_case(one, options, prepare):
             detail = "listed as a known fault (%s), but it passes now: take that off" % one.known
     with open(os.path.join(folder, "result.txt"), "w") as f:
         f.write("%s\n%s\n" % (result, detail))
-    return one, result, detail, time.time() - begin
+    no_card = machine is not None and NO_SD_CARD.search(machine.text) is not None
+    return (one, result, detail, time.time() - begin), no_card
 
 
 def main(prepare):
