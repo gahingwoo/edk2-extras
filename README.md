@@ -180,4 +180,5 @@ build -p ExtrasPkg/ExtrasPkg.dsc -a AARCH64 -t GCC -b RELEASE
 BSD-2-Clause-Patent, see [LICENSE](LICENSE). The glyph bitmaps in
 `ZhHansGlyphs.c` are a subset of GNU Unifont, under
 `OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0`
-(`ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt`).
+(`ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt`). `ScreenshotDxe` contains
+LodePNG, under the Zlib licence.
