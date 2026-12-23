@@ -1,0 +1,15 @@
+## @file
+#  Extras.dsc's flash image.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+!include QemuTestPkg/Fdf/Flash.fdf.inc
+
+  INF ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
+  INF ExtrasPkg/Drivers/ZhHansFontDxe/ZhHansFontDxe.inf
+  INF ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf
+  INF ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf
+  INF ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf
