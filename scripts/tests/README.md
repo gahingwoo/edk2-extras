@@ -1,0 +1,16 @@
+# Tests without a board
+
+```sh
+scripts/tests/run.sh
+```
+
+It needs gcc, make, git and python3 and takes under a minute. `scripts/tests/run.sh osk` runs only the tests with "osk" in their name. The same script runs for every push and pull request.
+
+| Test | What it catches |
+| --- | --- |
+| `strings-and-font` | a Chinese string with a character the font does not have |
+| `consumers` | the same for the strings of the firmware trees that use this repository, and a file they name that is gone |
+| `osk-toggle-host` | where the on-screen keyboard's key is on each screen size |
+| `usb-disk-host` | USB disk mode: commands, transfers, a write that fails |
+
+**A new test** is a folder here with a `Makefile` that has a `run` target.

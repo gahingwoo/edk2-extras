@@ -1,0 +1,29 @@
+name: Quick checks
+
+# What a change can break without a firmware build, here and in the three
+# firmware trees that use this repository. The same as scripts/tests/run.sh on
+# your own machine (scripts/tests/README.md). Nightly too: a new text in a
+# firmware tree can need a glyph from here.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '53 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: Host tests, strings and font
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/tests/run.sh
