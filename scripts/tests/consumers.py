@@ -6,7 +6,8 @@
 # For the default branch of each of the three trees (or a folder you name):
 #   - every character of its Chinese strings has a glyph here. A missing one is
 #     drawn blank, and it is the platform's new text that needs it, so it was
-#     found here three times only after a firmware had it.
+#     found here three times only after a firmware had it. Not for a tree with a
+#     font of its own (edk2-rk3576), which checks its strings against that.
 #   - every file of ExtrasPkg its .dsc and .fdf files name exists here
 #
 # Clones only the text files it reads, about 10 MB.
@@ -21,6 +22,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.normpath(os.path.join(HERE, '..', '..'))
+FONT = 'ExtrasPkg/Drivers/ZhHansFontDxe/ZhHansFontDxe.inf'
 TREES = ['edk2-rk3576', 'edk2-rk3588', 'quartz64_uefi']
 
 
@@ -54,12 +56,16 @@ def main():
             folder = given.get(name) or os.path.join(tmp, name)
             if name not in given:
                 fetch(name, folder)
+            named = references(folder)
             problems = [f'{where} names {p}, which is not here'
-                        for p, where in sorted(references(folder).items()) if not os.path.exists(os.path.join(TOP, p))]
-            r = subprocess.run([sys.executable, os.path.join(TOP, 'scripts/gen-zh-hans-font.py'), 'check', '--root', folder],
-                               capture_output=True, text=True)
-            if r.returncode:
-                problems += [l for l in (r.stdout + r.stderr).splitlines() if l and not l.startswith('zh-Hans check:')]
+                        for p, where in sorted(named.items()) if not os.path.exists(os.path.join(TOP, p))]
+            if FONT in named:
+                r = subprocess.run([sys.executable, os.path.join(TOP, 'scripts/gen-zh-hans-font.py'), 'check', '--root', folder],
+                                   capture_output=True, text=True)
+                if r.returncode:
+                    problems += [l for l in (r.stdout + r.stderr).splitlines() if l and not l.startswith('zh-Hans check:')]
+            else:
+                print(f'{name}: has a font of its own')
             for p in problems:
                 print(('::error::' if os.environ.get('CI') else 'ERROR ') + f'{name}: {p}')
             print(f'{name}: {"FAIL" if problems else "ok"}')
