@@ -17,8 +17,8 @@
  *    WaitCallback             SystemPickerCountdownKey ()
  *                             SystemPickerDrawNotice ()
  *
- *  The variables DefaultBootOs, OsPickerTimeout and BootStyle (UINT8 each)
- *  have the vendor GUID SettingsGuid.  DefaultBoot.c, OsPicker.c and
+ *  The variables DefaultBootOs, OsPickerTimeout, BootStyle and StartLast
+ *  (UINT8 each) have the vendor GUID SettingsGuid.  DefaultBoot.c, OsPicker.c and
  *  BootSettings.c in Library/SystemPickerLib say what they mean.
  *
  *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>

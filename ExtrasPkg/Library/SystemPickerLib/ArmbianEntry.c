@@ -154,7 +154,7 @@ PlatformProbeArmbianOnce (
   // The U-Boot may be on the disk that is late, too: a system first, then
   // what is to start it.
   //
-  if (!Here && PlatformDefaultIsArmbian ()) {
+  if (!Here && PlatformStartsArmbian ()) {
     DEBUG ((DEBUG_INFO, "%a: no system for U-Boot, waiting for a slow disk\n", __func__));
     Before = PlatformBlockIoCount ();
     for (Tries = 0; !Here && (Tries < ARMBIAN_WAIT_TRIES); Tries++) {
@@ -347,7 +347,7 @@ PlatformSyncArmbianOnceOption (
     PlatformFindUBootSystem ();
   }
 
-  Default = PlatformDefaultIsArmbian () && !PlatformOsSetupPending ();
+  Default = PlatformStartsArmbian () && !PlatformOsSetupPending ();
   OnlyOne = !Default && (PlatformWindowsFound (&Kind, &Seen, 1) == 0) && !PlatformDefaultWindowsIsAway () && !PlatformOsSetupPending ();
 
   mArmbianLast = (BOOLEAN)(OnlyOne && !EFI_ERROR (Status));
