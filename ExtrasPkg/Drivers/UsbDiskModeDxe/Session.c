@@ -34,6 +34,7 @@
 #include <Library/DmaLib.h>
 #include <Library/PcdLib.h>
 #include <Library/TimerLib.h>
+#include <Protocol/PowerKey.h>
 #include <Protocol/SdMmcPassThru.h>
 #include <Protocol/SimpleTextIn.h>
 #include <Protocol/SimpleTextOut.h>
@@ -109,6 +110,9 @@ typedef struct {
   BOOLEAN                            Claimed;        // the info block was read
   BOOLEAN                            Commanded;
   BOOLEAN                            ToMaskrom;
+  EXTRAS_POWER_KEY_PROTOCOL          *PowerKey;      // NULL: the firmware does not read one
+  BOOLEAN                            AskPower;       // the question on the screen came from it
+  BOOLEAN                            PowerOff;       // power off at the end, do not restart
 
   USB_DISK                           Disk;
   DWC3_DEVICE                        Device;
@@ -703,7 +707,11 @@ Draw (
   }
 
   if (Session->AskUntil != 0) {
-    DrawText (Session, ROW_ASK, COLOR_WARNING, Session->Disk.Dirty ? STRING_TOKEN (STR_ASK_STOP_DIRTY) : STRING_TOKEN (STR_ASK_STOP));
+    if (Session->AskPower && !Session->Disk.Dirty) {
+      DrawText (Session, ROW_ASK, COLOR_WARNING, STRING_TOKEN (STR_ASK_POWER));
+    } else {
+      DrawText (Session, ROW_ASK, COLOR_WARNING, Session->Disk.Dirty ? STRING_TOKEN (STR_ASK_STOP_DIRTY) : STRING_TOKEN (STR_ASK_STOP));
+    }
   } else {
     DrawLine (Session, ROW_ASK, COLOR_NORMAL, L"");
   }
@@ -777,6 +785,23 @@ SessionKeys (
 {
   EFI_INPUT_KEY  Key;
 
+  //
+  // The power key asks as Esc does; the second time ends the session, and
+  // the board goes off instead of restarting.
+  //
+  if ((Session->PowerKey != NULL) && Session->PowerKey->Held (Session->PowerKey)) {
+    if (Session->AskUntil != 0) {
+      Session->End      = EndByUser;
+      Session->PowerOff = TRUE;
+      Session->Stop     = TRUE;
+      return;
+    }
+
+    Session->AskUntil = Session->Now + ASK_MS;
+    Session->AskPower = TRUE;
+    Session->NextDraw = 0;
+  }
+
   while (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
     if (Key.ScanCode == SCAN_ESC) {
       if (Session->AskUntil != 0) {
@@ -786,6 +811,7 @@ SessionKeys (
       }
 
       Session->AskUntil = Session->Now + ASK_MS;
+      Session->AskPower = FALSE;
       Session->NextDraw = 0;
       continue;
     }
@@ -1141,7 +1167,7 @@ SessionFinish (
   }
 
   gST->ConIn->Reset (gST->ConIn, FALSE);
-  Seconds = RESTART_SECONDS;
+  Seconds = Session->PowerOff ? AUTO_SECONDS : RESTART_SECONDS;
   if (((Session->Request != NULL) || (Session->End == EndByCommand)) && !EFI_ERROR (Status) && (Session->Disk.DiskErrors == 0)) {
     Seconds = AUTO_SECONDS;
   }
@@ -1150,7 +1176,7 @@ SessionFinish (
     if ((Session->Request == NULL) && (EFI_ERROR (Status) || (Session->Disk.DiskErrors != 0))) {
       DrawText (Session, ROW_ASK, COLOR_WARNING, STRING_TOKEN (STR_RESTART_KEY));   // somebody should read this
     } else {
-      DrawText (Session, ROW_ASK, COLOR_WARNING, STRING_TOKEN (STR_RESTART_FMT), (UINT32)Seconds);
+      DrawText (Session, ROW_ASK, COLOR_WARNING, Session->PowerOff ? STRING_TOKEN (STR_POWER_OFF_FMT) : STRING_TOKEN (STR_RESTART_FMT), (UINT32)Seconds);
       Seconds--;
     }
 
@@ -1162,6 +1188,10 @@ SessionFinish (
 
       gBS->Stall (50 * 1000);
     }
+  }
+
+  if (Session->PowerOff) {
+    gRT->ResetSystem (EfiResetShutdown, EFI_SUCCESS, 0, NULL);
   }
 
   Restart (Session->Platform, Session->ToMaskrom);
@@ -1247,6 +1277,15 @@ SessionRun (
     }
   }
 
+  //
+  // The power key is this session's from here, before anything is written.
+  //
+  if (!EFI_ERROR (Status) &&
+      !EFI_ERROR (gBS->LocateProtocol (&gExtrasPowerKeyProtocolGuid, NULL, (VOID **)&Session->PowerKey)))
+  {
+    Session->PowerKey->Take (Session->PowerKey, TRUE);
+  }
+
   if (!EFI_ERROR (Status) && (Handover != NULL)) {
     //
     // Read only too: a copy of the disk must not change under the PC.
@@ -1259,6 +1298,10 @@ SessionRun (
   }
 
   if (EFI_ERROR (Status)) {
+    if (Session->PowerKey != NULL) {
+      Session->PowerKey->Take (Session->PowerKey, FALSE);
+    }
+
     gBS->FreePages (Buffers, BufferPages);
     FreePool (Session);
     return Status;

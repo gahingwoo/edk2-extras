@@ -72,6 +72,7 @@
   gEfiPartitionInfoProtocolGuid         ## SOMETIMES_CONSUMES
   gEfiSdMmcPassThruProtocolGuid         ## SOMETIMES_CONSUMES
   gExtrasDiskHandoverProtocolGuid       ## SOMETIMES_CONSUMES
+  gExtrasPowerKeyProtocolGuid           ## SOMETIMES_CONSUMES
   gExtrasUsbDevicePortProtocolGuid      ## CONSUMES
   gExtrasUsbDiskAutoProtocolGuid        ## PRODUCES
   gExtrasUsbDiskPlatformProtocolGuid    ## SOMETIMES_CONSUMES
