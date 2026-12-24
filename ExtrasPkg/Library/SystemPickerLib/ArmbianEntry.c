@@ -142,6 +142,13 @@ PlatformProbeArmbianOnce (
   BOOLEAN     All;
   BOOLEAN     Here;
 
+  if (gSystemPicker->NoLateUBoot) {
+    Status = gSystemPicker->ProbeUBoot (Description, Chars);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  }
+
   All  = (BOOLEAN)(PcdGet32 (PcdBootDiscoveryPolicy) == BDP_CONNECT_ALL);
   Here = BootEntryUBootSystemIsHere ();
   if (!Here && !All) {
@@ -170,6 +177,10 @@ PlatformProbeArmbianOnce (
 
   if (!Here) {
     return EFI_NO_MEDIA;
+  }
+
+  if (gSystemPicker->NoLateUBoot) {
+    return EFI_SUCCESS;
   }
 
   Status = gSystemPicker->ProbeUBoot (Description, Chars);

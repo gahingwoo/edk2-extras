@@ -122,6 +122,12 @@ typedef struct {
   EFI_STATUS (EFIAPI *SendUBootTo)(
     IN BOOT_ENTRY_DRIVE  Drive
     );
+
+  //
+  // TRUE: when ProbeUBoot () fails, no disk that comes later brings the
+  // U-Boot, so no start waits for one.
+  //
+  BOOLEAN                          NoLateUBoot;
 } SYSTEM_PICKER_PLATFORM;
 
 /**
