@@ -67,6 +67,7 @@
   gEfiBlockIoProtocolGuid               ## CONSUMES
   gEfiDevicePathProtocolGuid            ## PRODUCES
   gEfiHiiConfigAccessProtocolGuid       ## PRODUCES
+  gEfiFormBrowser2ProtocolGuid          ## CONSUMES
   gEfiHiiPopupProtocolGuid              ## CONSUMES
   gEfiPartitionInfoProtocolGuid         ## SOMETIMES_CONSUMES
   gEfiSdMmcPassThruProtocolGuid         ## SOMETIMES_CONSUMES

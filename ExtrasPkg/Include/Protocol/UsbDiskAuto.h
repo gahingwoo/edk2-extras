@@ -32,7 +32,7 @@
   { 0xf7b69916, 0x52bc, 0x4f77, { 0x80, 0x6b, 0x54, 0x70, 0xd9, 0xf9, 0x7f, 0xec } }
 
 #define EXTRAS_USB_DISK_PLATFORM_REVISION  1
-#define EXTRAS_USB_DISK_AUTO_REVISION      1
+#define EXTRAS_USB_DISK_AUTO_REVISION      2
 
 //
 // The place of the request on the storage the firmware starts from.
@@ -100,10 +100,26 @@ VOID
   IN EXTRAS_USB_DISK_AUTO_PROTOCOL  *This
   );
 
+/**
+  Show the setup pages of USB disk mode, without the way through the menus:
+  somebody chooses the storage, and read only or not.  Returns when the pages
+  are left; a session ends with a restart.  Call at TPL_APPLICATION with all
+  disks connected.  From revision 2 on.
+
+  @retval EFI_SUCCESS  The pages were shown and left.
+  @retval other        They could not be shown.
+**/
+typedef
+EFI_STATUS
+(EFIAPI *EXTRAS_USB_DISK_AUTO_OPEN)(
+  IN EXTRAS_USB_DISK_AUTO_PROTOCOL  *This
+  );
+
 struct _EXTRAS_USB_DISK_AUTO_PROTOCOL {
   UINT32                       Revision;
   EXTRAS_USB_DISK_AUTO_TAKE    Take;
   EXTRAS_USB_DISK_AUTO_RUN     Run;
+  EXTRAS_USB_DISK_AUTO_OPEN    Open;
 };
 
 extern EFI_GUID  gExtrasUsbDiskPlatformProtocolGuid;

@@ -27,6 +27,7 @@
 #include <Guid/MdeModuleHii.h>
 #include <Library/PcdLib.h>
 #include <Protocol/DevicePath.h>
+#include <Protocol/FormBrowser2.h>
 #include <Protocol/HiiConfigAccess.h>
 #include <Protocol/HiiPopup.h>
 
@@ -710,10 +711,35 @@ AutoRun (
   SessionRefuse (mHiiHandle, Board, &mRequest, Reason);
 }
 
+STATIC
+EFI_STATUS
+EFIAPI
+AutoOpen (
+  IN EXTRAS_USB_DISK_AUTO_PROTOCOL  *This
+  )
+{
+  EFI_FORM_BROWSER2_PROTOCOL  *Browser;
+  EFI_STATUS                  Status;
+
+  if (mHiiHandle == NULL) {
+    return EFI_NOT_READY;
+  }
+
+  Status = gBS->LocateProtocol (&gEfiFormBrowser2ProtocolGuid, NULL, (VOID **)&Browser);
+  if (!EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_INFO, "UsbDiskMode: pages opened\n"));
+    Status = Browser->SendForm (Browser, &mHiiHandle, 1, &mFormSetGuid, 0, NULL, NULL);
+    DEBUG ((DEBUG_INFO, "UsbDiskMode: pages left: %r\n", Status));
+  }
+
+  return Status;
+}
+
 STATIC EXTRAS_USB_DISK_AUTO_PROTOCOL  mAuto = {
   EXTRAS_USB_DISK_AUTO_REVISION,
   AutoTake,
-  AutoRun
+  AutoRun,
+  AutoOpen
 };
 
 /**
