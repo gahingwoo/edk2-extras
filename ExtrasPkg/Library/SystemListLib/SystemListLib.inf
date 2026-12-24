@@ -1,0 +1,43 @@
+## @file
+#  The list of systems to start: see Include/Library/SystemListLib.h.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = SystemListLib
+  FILE_GUID                      = 0c0a3c55-64a3-4a55-9d0e-5f2d7b8f9b1c
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SystemListLib|DXE_DRIVER UEFI_APPLICATION
+
+[Sources]
+  ListScreen.h
+  SystemListLib.c
+
+[Packages]
+  ExtrasPkg/ExtrasPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  PrintLib
+  UefiBootServicesTableLib
+
+[Guids]
+  gEfiConsoleOutDeviceGuid              ## SOMETIMES_CONSUMES
+
+[Protocols]
+  gEdkiiPlatformLogoProtocolGuid        ## SOMETIMES_CONSUMES
+  gEfiAbsolutePointerProtocolGuid       ## SOMETIMES_CONSUMES
+  gEfiGraphicsOutputProtocolGuid        ## SOMETIMES_CONSUMES
+  gEfiHiiFontProtocolGuid               ## SOMETIMES_CONSUMES
+  gEfiSimpleTextInProtocolGuid          ## SOMETIMES_CONSUMES
+  gEfiSimpleTextOutProtocolGuid         ## CONSUMES

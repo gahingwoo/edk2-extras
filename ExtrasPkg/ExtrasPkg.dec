@@ -22,6 +22,9 @@
   ##  @libraryclass  Which boot entries still have something to start.
   BootEntryLib|Include/Library/BootEntryLib.h
 
+  ##  @libraryclass  The list of systems to start, on a screen and on a serial console.
+  SystemListLib|Include/Library/SystemListLib.h
+
 [Protocols]
   #
   # The on-screen keyboard as seen by a touch screen driver
