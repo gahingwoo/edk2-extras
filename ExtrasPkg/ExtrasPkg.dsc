@@ -23,6 +23,9 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [LibraryClasses]
+  BootEntryLib|ExtrasPkg/Library/BootEntryLib/BootEntryLib.inf
+  BootLogoLib|MdeModulePkg/Library/BootLogoLib/BootLogoLib.inf
+  SystemListLib|ExtrasPkg/Library/SystemListLib/SystemListLib.inf
   BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
   BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
   CacheMaintenanceLib|MdePkg/Library/BaseCacheMaintenanceLib/BaseCacheMaintenanceLib.inf
@@ -62,4 +65,5 @@
   ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf
   ExtrasPkg/Library/BootEntryLib/BootEntryLib.inf
   ExtrasPkg/Library/SystemListLib/SystemListLib.inf
+  ExtrasPkg/Library/SystemPickerLib/SystemPickerLib.inf
   ExtrasPkg/Library/MemLogDebugLib/MemLogDebugLib.inf

@@ -25,6 +25,9 @@
   ##  @libraryclass  The list of systems to start, on a screen and on a serial console.
   SystemListLib|Include/Library/SystemListLib.h
 
+  ##  @libraryclass  Finds the systems, keeps the default one, lists them at boot.
+  SystemPickerLib|Include/Library/SystemPickerLib.h
+
 [Protocols]
   #
   # The on-screen keyboard as seen by a touch screen driver
@@ -54,6 +57,10 @@
   ## Also the vendor GUID of the variable BootEntryDisks (BootEntryLib)
   gExtrasPkgTokenSpaceGuid = { 0xcca3d87f, 0x3a00, 0x4c37, { 0x98, 0xe3, 0x72, 0xd2, 0xa4, 0xb2, 0xf6, 0xc4 } }
 
+  ## The page "Boot Settings" of SystemPickerLib (Include/Guid/BootSettingsFormSet.h);
+  #  the same as gRockchipBootSettingsFormSetGuid of edk2-rk3576 and edk2-rk3588
+  gExtrasBootSettingsFormSetGuid = { 0x10db9f57, 0xb3c7, 0x4bc0, { 0x98, 0x5e, 0xdd, 0xf1, 0xc7, 0xd9, 0x21, 0x94 } }
+
 [PcdsFixedAtBuild, PcdsPatchableInModule]
   #
   # DebugReportDxe: the first line of README.txt and summary.txt, and the
@@ -71,6 +78,12 @@
   #
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId|0x1209|UINT16|0x00000004
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0001|UINT16|0x00000005
+
+  #
+  # SystemPickerLib: the seconds the list of systems is shown when the setting
+  # "OS Selection Timeout" is not stored, 1 to 30
+  #
+  gExtrasPkgTokenSpaceGuid.PcdSystemPickerTimeout|3|UINT8|0x00000006
 
 [PcdsFixedAtBuild, PcdsPatchableInModule, PcdsDynamic, PcdsDynamicEx]
   #

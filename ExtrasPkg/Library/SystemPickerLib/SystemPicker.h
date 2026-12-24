@@ -1,0 +1,323 @@
+/** @file
+ *
+ *  What the files of SystemPickerLib use of each other.  They come from
+ *  PlatformBootManagerLib of edk2-rk3576, whose names they keep.
+ *
+ *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+ *
+ *  SPDX-License-Identifier: BSD-2-Clause-Patent
+ *
+ **/
+
+#ifndef SYSTEM_PICKER_H_
+#define SYSTEM_PICKER_H_
+
+#include <Library/BaseLib.h>
+#include <Library/BaseMemoryLib.h>
+#include <Library/DebugLib.h>
+#include <Library/DevicePathLib.h>
+#include <Library/HiiLib.h>
+#include <Library/MemoryAllocationLib.h>
+#include <Library/SystemPickerLib.h>
+#include <Library/UefiBootManagerLib.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
+
+extern CONST SYSTEM_PICKER_PLATFORM  *gSystemPicker;
+
+//
+// The settings, UINT8 variables of SettingsGuid.
+//
+#define DEFAULT_BOOT_OS_VARIABLE    L"DefaultBootOs"
+#define OS_PICKER_TIMEOUT_VARIABLE  L"OsPickerTimeout"
+
+/**
+  A setting, or Default when it is not stored (SystemPicker.c).
+**/
+UINT8
+PlatformGetSetting (
+  IN CONST CHAR16  *Name,
+  IN UINT8         Default
+  );
+
+EFI_STATUS
+PlatformSetSetting (
+  IN CONST CHAR16  *Name,
+  IN UINT8         Value
+  );
+
+/**
+  The setting OsPickerTimeout, as it is stored (SystemPicker.c).
+**/
+UINT8
+PlatformPickerTimeout (
+  VOID
+  );
+
+/**
+  The boot option for Armbian's U-Boot, and the network last in BootOrder
+  (ArmbianEntry.c).
+**/
+VOID
+PlatformSyncArmbianOnceOption (
+  VOID
+  );
+
+VOID
+PlatformDemoteBootOptions (
+  VOID
+  );
+
+/**
+  Give each Windows installation a boot option named after its version,
+  first in BootOrder when it is added (WindowsBoot.c).
+**/
+VOID
+PlatformSyncWindowsBootOptions (
+  VOID
+  );
+
+/**
+  Move Boot#### OptionNumber to the front of BootOrder, adding it there if
+  BootOrder does not list it (WindowsBoot.c).
+**/
+VOID
+PlatformMoveBootOptionToFront (
+  IN UINTN  OptionNumber
+  );
+
+//
+// Vendor GUID of WindowsBootPartitions and DefaultBootTarget.
+//
+extern EFI_GUID  gPlatformWindowsBootVarGuid;
+
+/**
+  The Windows ESPs the last PlatformSyncWindowsBootOptions found: kind and
+  first-sighting place of each, and its boot target (WindowsBoot.c).
+**/
+UINTN
+PlatformWindowsFound (
+  OUT UINT8   *Kind,
+  OUT UINT32  *SeenIndex,
+  IN  UINTN   Max
+  );
+
+EFI_DEVICE_PATH_PROTOCOL *
+PlatformWindowsTarget (
+  IN UINTN  Index
+  );
+
+/**
+  Put the default boot entry first in BootOrder (DefaultBoot.c).  After
+  PlatformSyncWindowsBootOptions.
+**/
+VOID
+PlatformApplyDefaultBootEntry (
+  VOID
+  );
+
+/**
+  Note the first boot option now, and from here on take a different first
+  option, put there in setup or the UEFI Shell before the OS starts, as the
+  new default (DefaultBoot.c).  At the end of AfterConsole.
+**/
+VOID
+PlatformWatchDefaultBootEntry (
+  VOID
+  );
+
+/**
+  TRUE when DefaultBootOs is Armbian (U-Boot) (DefaultBoot.c).
+**/
+BOOLEAN
+PlatformDefaultIsArmbian (
+  VOID
+  );
+
+/**
+  TRUE when the remembered default is a Windows whose partition is not
+  connected: its drive is slow or unplugged (DefaultBoot.c).  After
+  PlatformApplyDefaultBootEntry, which forgets one that is gone.
+**/
+BOOLEAN
+PlatformDefaultWindowsIsAway (
+  VOID
+  );
+
+/**
+  TRUE when Option boots one of the Windows installations
+  PlatformSyncWindowsBootOptions found this boot (DefaultBoot.c).
+**/
+BOOLEAN
+PlatformIsWindowsOption (
+  IN CONST EFI_BOOT_MANAGER_LOAD_OPTION  *Option
+  );
+
+/**
+  The name of the Windows on ESP Index, from its BCD (WindowsBoot.c).
+**/
+CONST CHAR16 *
+PlatformWindowsName (
+  IN UINTN  Index
+  );
+
+/**
+  The ESP index (PlatformWindowsTarget) of the Windows Option boots, or
+  MAX_UINTN (DefaultBoot.c).
+**/
+UINTN
+PlatformWindowsOptionEsp (
+  IN CONST EFI_BOOT_MANAGER_LOAD_OPTION  *Option
+  );
+
+//
+// A system the picker lists, and Boot Settings > Default System.
+//
+typedef struct {
+  UINTN           Option;     // its place in the Options array
+  CONST CHAR16    *Name;      // what both show
+  CONST CHAR16    *Detail;    // less important, dim behind it, or NULL
+} PLATFORM_SYSTEM;
+
+/**
+  The systems the picker lists, in BootOrder order: one per Windows the
+  firmware found (its first shown, active option) and "Armbian (U-Boot)"
+  (OsPicker.c).  A Windows is named after its BCD (PlatformWindowsName),
+  whatever its option's description says, so that every page shows the
+  same name.  Fills Systems and returns how many, at most Max.
+**/
+UINTN
+PlatformListSystems (
+  IN  EFI_BOOT_MANAGER_LOAD_OPTION  *Options,
+  IN  UINTN                         Count,
+  OUT PLATFORM_SYSTEM               *Systems,
+  IN  UINTN                         Max
+  );
+
+/**
+  "Boot Style": BOOT_STYLE_QUICK (the picker) or BOOT_STYLE_NORMAL
+  (BootSettings.c).
+**/
+UINT8
+PlatformBootStyle (
+  VOID
+  );
+
+/**
+  Add the "Boot Settings" page to the HII database (BootSettings.c).  In
+  AfterConsole, before the picker, which can open Setup.
+**/
+VOID
+PlatformInstallBootSettings (
+  VOID
+  );
+
+/**
+  What the list calls "Armbian (U-Boot)": the drive of the system its U-Boot
+  starts, "Armbian (NVMe)", or "Linux (NVMe)" when it does not say that it is
+  Armbian, with *Detail "via U-Boot" (ArmbianEntry.c).  The boot option keeps
+  its description.  Both stay valid until the next call.
+
+  @param[in]  Language  for HiiGetString, NULL: the one set in Setup
+  @param[out] Detail    NULL when NULL is returned
+
+  @return  NULL when the drive cannot be told
+**/
+CONST CHAR16 *
+PlatformArmbianName (
+  IN  CONST CHAR8   *Language  OPTIONAL,
+  OUT CONST CHAR16  **Detail
+  );
+
+/**
+  TRUE when Option is "Armbian (U-Boot)" (ArmbianEntry.c).
+**/
+BOOLEAN
+PlatformIsArmbianOnceOption (
+  IN CONST EFI_BOOT_MANAGER_LOAD_OPTION  *Option
+  );
+
+/**
+  The kind of disk DevicePath is on: "eMMC", "SD", "NVMe", "USB", ...
+  (WindowsBoot.c).
+**/
+CONST CHAR16 *
+PlatformDiskKind (
+  IN EFI_DEVICE_PATH_PROTOCOL  *DevicePath
+  );
+
+/**
+  Why the picker did not list the systems this time, in the language being
+  shown, when an OS installation is the only reason; else NULL.  The caller
+  frees it (OsPicker.c).
+**/
+CHAR16 *
+PlatformPickerNotice (
+  VOID
+  );
+
+/**
+  TRUE while an OS installation may be running, so that Armbian must not be
+  started as the default: a FAT volume holds \sources\boot.wim or
+  \EFI\Rockchip\os-setup-pending (OsPicker.c, WbpHoldArmbian).
+**/
+BOOLEAN
+PlatformOsSetupPending (
+  VOID
+  );
+
+/**
+  The HII handle of SystemPickerStrings.uni (SystemPicker.c), or NULL.
+**/
+EFI_HII_HANDLE
+PlatformPickerStrings (
+  VOID
+  );
+
+/**
+  With two or more systems to start, list them on the screen for the
+  OsPickerTimeout seconds and start the one chosen, or the default
+  (OsPicker.c).  Last in AfterConsole.  Returns when nothing was started,
+  or what was started came back.
+**/
+VOID
+PlatformPickOs (
+  VOID
+  );
+
+/**
+  Whether this firmware has USB disk mode, for somebody at the board.
+**/
+BOOLEAN
+PlatformUsbDiskBuilt (
+  VOID
+  );
+
+/**
+  From now on F3 is noted, for PlatformUsbDiskKey.
+**/
+VOID
+PlatformUsbDiskWatchKey (
+  VOID
+  );
+
+/**
+  Open USB disk mode's setup pages.  A session ends with a restart; returns,
+  with an empty screen, when the pages were left.
+**/
+VOID
+PlatformUsbDiskOpen (
+  VOID
+  );
+
+/**
+  PlatformUsbDiskOpen when F3 was typed.  TRUE: it was, and the pages were
+  left again.
+**/
+BOOLEAN
+PlatformUsbDiskKey (
+  VOID
+  );
+
+#endif // SYSTEM_PICKER_H_

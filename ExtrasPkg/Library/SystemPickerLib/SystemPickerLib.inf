@@ -1,0 +1,82 @@
+## @file
+#  The start list: see Include/Library/SystemPickerLib.h.  Only for
+#  PlatformBootManagerLib: it uses UefiBootManagerLib's hotkey state in the
+#  same module (BdsDxe).
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = SystemPickerLib
+  FILE_GUID                      = 6d0f2a7e-3b1c-4e0a-8f59-c2d1a4b7e860
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SystemPickerLib|DXE_DRIVER
+
+[Sources]
+  ArmbianEntry.c
+  BootSettings.c
+  BootSettingsVfr.vfr
+  DefaultBoot.c
+  OsPicker.c
+  SystemPicker.c
+  SystemPicker.h
+  SystemPickerStrings.uni
+  UsbDiskAuto.c
+  WindowsBcd.h
+  WindowsBoot.c
+  WindowsBootPlan.h
+
+[Packages]
+  ExtrasPkg/ExtrasPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  BootEntryLib
+  BootLogoLib
+  DebugLib
+  DevicePathLib
+  HiiLib
+  MemoryAllocationLib
+  PcdLib
+  PrintLib
+  SystemListLib
+  UefiBootManagerLib
+  UefiBootServicesTableLib
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[FixedPcd]
+  gExtrasPkgTokenSpaceGuid.PcdSystemPickerTimeout
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdBootDiscoveryPolicy
+
+[Guids]
+  gEfiEventExitBootServicesGuid
+  gEfiFileInfoGuid
+  gEfiGlobalVariableGuid
+  gEfiIfrBootMaintenanceGuid            ## formset class: listed in Boot Maintenance Manager
+  gEfiIfrFrontPageGuid                  ## formset class: listed on the front page
+  gEfiIfrTianoGuid
+  gExtrasBootSettingsFormSetGuid
+
+[Protocols]
+  gEdkiiPlatformSpecificResetFilterProtocolGuid
+  gEfiBlockIoProtocolGuid
+  gEfiDevicePathProtocolGuid
+  gEfiGraphicsOutputProtocolGuid
+  gEfiHiiConfigAccessProtocolGuid
+  gEfiHiiConfigRoutingProtocolGuid
+  gEfiLoadedImageProtocolGuid
+  gEfiPartitionInfoProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+  gEfiSimpleTextInputExProtocolGuid
+  gEfiSimpleTextOutProtocolGuid
+  gExtrasUsbDiskAutoProtocolGuid
