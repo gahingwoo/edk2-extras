@@ -101,6 +101,27 @@ typedef struct {
   EFI_STATUS (EFIAPI *HideGpu)(
     IN BOOLEAN  Hide
     );
+
+  //
+  // An entry for each drive with a system for Armbian's U-Boot, not only for
+  // the one it takes by itself.  SendUBootTo NULL: only that one.
+  //
+
+  /**
+    Can the U-Boot be sent to one drive now?  Asked when there are two or more.
+  **/
+  BOOLEAN    (EFIAPI *UBootTakesDrive)(
+    VOID
+    );
+
+  /**
+    Before ArmbianFile is started from the list: the drive its U-Boot is to
+    look at, BootEntryDriveUnknown for its own order.  A failure: another
+    drive than Unknown is not started.
+  **/
+  EFI_STATUS (EFIAPI *SendUBootTo)(
+    IN BOOT_ENTRY_DRIVE  Drive
+    );
 } SYSTEM_PICKER_PLATFORM;
 
 /**

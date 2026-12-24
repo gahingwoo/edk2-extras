@@ -138,6 +138,7 @@ typedef struct {
   CONST CHAR16                    *Name;      // PlatformListSystems
   CONST CHAR16                    *Detail;    // or NULL
   BOOLEAN                         NoGpu;      // hide the GPU from it
+  BOOT_ENTRY_DRIVE                Drive;      // send Armbian's U-Boot there
 } PICKER_SYSTEM;
 
 #define PICKER_LINE_SIZE    256 // CHAR16s, markers included
@@ -576,7 +577,58 @@ PickerAddInstallers (
     Systems[SystemCount + Added].Name   = Installers[Added].Description;
     Systems[SystemCount + Added].Detail = NULL;
     Systems[SystemCount + Added].NoGpu  = FALSE;
+    Systems[SystemCount + Added].Drive  = BootEntryDriveUnknown;
     Added++;
+  }
+
+  return Added;
+}
+
+STATIC
+BOOLEAN
+PickerHasScreen (
+  VOID
+  );
+
+/**
+  The systems on other drives "Armbian (U-Boot)" can start, as entries after
+  the systems.  They are the same boot option, sent to that drive.
+
+  @return  How many were added to Systems, which has Max places in all.
+**/
+STATIC
+UINTN
+PickerAddArmbians (
+  IN OUT PICKER_SYSTEM  *Systems,
+  IN     UINTN          SystemCount,
+  IN     UINTN          Max
+  )
+{
+  UINTN             Armbian;
+  UINTN             Next;
+  UINTN             Added;
+  CONST CHAR16      *Name;
+  CONST CHAR16      *Detail;
+  BOOT_ENTRY_DRIVE  Drive;
+
+  for (Armbian = 0; (Armbian < SystemCount) && !PlatformIsArmbianOnceOption (Systems[Armbian].Option); Armbian++) {
+  }
+
+  if (Armbian == SystemCount) {
+    return 0;
+  }
+
+  Next = 0;
+  for (Added = 0; SystemCount + Added < Max; Added++) {
+    Name = PlatformArmbianOther (&Next, PickerHasScreen () ? NULL : "en-US", &Detail, &Drive);
+    if (Name == NULL) {
+      break;
+    }
+
+    Systems[SystemCount + Added]        = Systems[Armbian];
+    Systems[SystemCount + Added].Name   = Name;
+    Systems[SystemCount + Added].Detail = Detail;
+    Systems[SystemCount + Added].Drive  = Drive;
   }
 
   return Added;
@@ -1027,7 +1079,7 @@ PickerSayFailed (
   PICKER_TEXT  Which;
   UINTN        Index;
 
-  if (PlatformIsArmbianOnceOption (System->Option)) {
+  if (PlatformIsArmbianOnceOption (System->Option) && (System->Option->Status == EFI_ABORTED)) {
     return;
   }
 
@@ -1119,8 +1171,10 @@ PickerShow (
     Systems[Index].Name   = Found[Index].Name;
     Systems[Index].Detail = Found[Index].Detail;
     Systems[Index].NoGpu  = FALSE;
+    Systems[Index].Drive  = BootEntryDriveUnknown;
   }
 
+  SystemCount   += PickerAddArmbians (Systems, SystemCount, PICKER_MAX_SYSTEMS);
   InstallerCount = PickerAddInstallers (Systems, SystemCount, PICKER_MAX_SYSTEMS, Installers);
   SystemCount   += InstallerCount;
 
@@ -1415,7 +1469,20 @@ PickerShow (
     DEBUG ((DEBUG_INFO, "PlatformPickOs: the GPU is hidden from Windows this start: %u\n", !EFI_ERROR (gSystemPicker->HideGpu (TRUE))));
   }
 
-  EfiBootManagerBoot (System->Option);
+  //
+  // Also for the entry of its own order: an earlier choice may have failed.
+  //
+  Status = EFI_SUCCESS;
+  if ((gSystemPicker->SendUBootTo != NULL) && PlatformIsArmbianOnceOption (System->Option)) {
+    Status = gSystemPicker->SendUBootTo (System->Drive);
+  }
+
+  if (EFI_ERROR (Status) && (System->Drive != BootEntryDriveUnknown)) {
+    System->Option->Status = Status;
+  } else {
+    EfiBootManagerBoot (System->Option);
+  }
+
   if (System->NoGpu) {
     gSystemPicker->HideGpu (FALSE);
   }

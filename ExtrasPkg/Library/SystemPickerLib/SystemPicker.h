@@ -272,6 +272,24 @@ PlatformArmbianName (
   );
 
 /**
+  The systems on the other drives that "Armbian (U-Boot)" can start instead,
+  one a call; none when the platform cannot send it there (ArmbianEntry.c).
+
+  @param[in,out] Next    0 for the first call
+  @param[out]    Detail  as PlatformArmbianName ()
+  @param[out]    Drive   for SendUBootTo ()
+
+  @return  its name, or NULL after the last one
+**/
+CONST CHAR16 *
+PlatformArmbianOther (
+  IN OUT UINTN             *Next,
+  IN     CONST CHAR8       *Language  OPTIONAL,
+  OUT    CONST CHAR16      **Detail,
+  OUT    BOOT_ENTRY_DRIVE  *Drive
+  );
+
+/**
   TRUE when Option is "Armbian (U-Boot)" (ArmbianEntry.c).
 **/
 BOOLEAN
