@@ -1,0 +1,50 @@
+## @file
+#  Which boot entries still have something to start: see
+#  Include/Library/BootEntryLib.h.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = BootEntryLib
+  FILE_GUID                      = 6d0f3c1e-7f0b-4b57-9a35-2e6c0d8b41f7
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = BootEntryLib|DXE_DRIVER UEFI_APPLICATION
+
+[Sources]
+  BootEntryLib.c
+  BootEntryPlan.h
+
+[Packages]
+  ExtrasPkg/ExtrasPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  MemoryAllocationLib
+  PrintLib
+  UefiBootServicesTableLib
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Guids]
+  gEfiDiskInfoSdMmcInterfaceGuid        ## SOMETIMES_CONSUMES ## GUID
+  gEfiGlobalVariableGuid                ## CONSUMES ## Variable:L"BootOrder", L"Boot####"
+  gExtrasPkgTokenSpaceGuid              ## CONSUMES ## Variable:L"BootEntryDisks"
+
+[Protocols]
+  gEfiBlockIoProtocolGuid               ## SOMETIMES_CONSUMES
+  gEfiDevicePathProtocolGuid            ## SOMETIMES_CONSUMES
+  gEfiDiskInfoProtocolGuid              ## SOMETIMES_CONSUMES
+  gEfiDiskIoProtocolGuid                ## SOMETIMES_CONSUMES
+  gEfiNvmExpressPassThruProtocolGuid    ## SOMETIMES_CONSUMES
+  gEfiPartitionInfoProtocolGuid         ## SOMETIMES_CONSUMES
+  gEfiSimpleFileSystemProtocolGuid      ## SOMETIMES_CONSUMES

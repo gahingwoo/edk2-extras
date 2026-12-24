@@ -1,0 +1,174 @@
+name: contributor check (shared)
+
+# The one check a pull request has to pass, the same in every repository.
+# How to call it: docs/contributor-ci.md.
+#
+# - One job, always started, so it can be a required check: a workflow that a
+#   path filter skips would leave a required check waiting for ever.
+# - It works out what changed.  A change of documents only runs "always".
+# - Sign-off and the "hints" commands are remarks and never fail.
+# - A read-only token and no secrets, so a fork sees what a branch sees.
+# - Never call it from pull_request_target.
+
+on:
+  workflow_call:
+    inputs:
+      always:
+        description: Commands for every change, documents too (seconds)
+        type: string
+        default: ''
+      code:
+        description: Commands when something other than documents changed
+        type: string
+        default: ''
+      hints:
+        description: Commands, one per line, whose failure is only a remark (style)
+        type: string
+        default: ''
+      run-it-yourself:
+        description: What a contributor types to get the same result at home
+        type: string
+        default: ''
+      documents:
+        description: Extended regular expression of paths that build nothing
+        type: string
+        default: '\.(md|png|jpe?g|gif|svg|webp)$|^docs/|^LICENSE|^\.github/ISSUE_TEMPLATE/'
+      areas:
+        description: Lines "name regex"; the names that match go to the output "areas"
+        type: string
+        default: ''
+      node:
+        description: Node.js version, empty for none (runs npm ci when code changed)
+        type: string
+        default: ''
+      minutes:
+        description: Time limit of the job
+        type: number
+        default: 10
+    outputs:
+      code:
+        description: "'true' when something other than documents changed"
+        value: ${{ jobs.check.outputs.code }}
+      areas:
+        description: Names of the areas that changed, as " one two "
+        value: ${{ jobs.check.outputs.areas }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.minutes }}
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      areas: ${{ steps.changes.outputs.areas }}
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: What changed
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          DOCUMENTS: ${{ inputs.documents }}
+          AREAS: ${{ inputs.areas }}
+        run: |
+          set -euo pipefail
+          # A pull request is checked out as its merge with the target branch:
+          # the first parent is the target, the second the contributor's work.
+          if [ "$EVENT" = pull_request ]; then
+            base=$(git rev-parse HEAD^1) head=$(git rev-parse HEAD^2)
+          else
+            base=$(git merge-base HEAD "origin/$DEFAULT_BRANCH") head=$(git rev-parse HEAD)
+          fi
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          echo "HEAD_COMMIT=$head" >> "$GITHUB_ENV"
+          git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
+          cat "$RUNNER_TEMP/changed"
+
+          code=false
+          if grep -qvE -- "$DOCUMENTS" "$RUNNER_TEMP/changed"; then code=true; fi
+          areas=' '
+          while read -r name expr; do
+            [ -n "$name" ] || continue
+            if grep -qE -- "$expr" "$RUNNER_TEMP/changed"; then areas="$areas$name "; fi
+          done <<< "$AREAS"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "areas=$areas" >> "$GITHUB_OUTPUT"
+          echo "code: $code, areas:$areas"
+
+      - name: Sign-off (a remark, never fails)
+        run: |
+          set -euo pipefail
+          missing=0
+          for c in $(git rev-list --no-merges "$HEAD_COMMIT" "^$BASE"); do
+            git log -1 --format=%B "$c" | grep -q '^Signed-off-by: .*@' || missing=$((missing + 1))
+          done
+          if [ "$missing" -gt 0 ]; then
+            echo "::notice title=Sign-off::$missing commit(s) have no Signed-off-by line. This does not block. To add it: git rebase --signoff origin/$DEFAULT_BRANCH && git push --force-with-lease"
+          fi
+
+      - name: Remarks (never fail)
+        if: inputs.hints != ''
+        env:
+          COMMANDS: ${{ inputs.hints }}
+        run: |
+          failed=0
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            echo "+ $line"
+            bash -uo pipefail -c "$line" < /dev/null || failed=1
+          done <<< "$COMMANDS"
+          if [ "$failed" = 1 ]; then
+            echo "::notice title=Remarks::There are remarks on style in the log of this step. They do not block; a maintainer can fix them when merging."
+          fi
+
+      - name: Checks for every change
+        if: inputs.always != ''
+        env:
+          COMMANDS: ${{ inputs.always }}
+        run: bash -euxo pipefail -c "$COMMANDS"
+
+      - uses: actions/setup-node@v4
+        if: inputs.node != '' && steps.changes.outputs.code == 'true'
+        with:
+          node-version: ${{ inputs.node }}
+          cache: npm
+      - name: npm ci
+        if: inputs.node != '' && steps.changes.outputs.code == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Checks for code
+        if: inputs.code != '' && steps.changes.outputs.code == 'true'
+        env:
+          COMMANDS: ${{ inputs.code }}
+        run: bash -euxo pipefail -c "$COMMANDS"
+
+      - name: What to do now
+        if: failure()
+        env:
+          TRY: ${{ inputs.run-it-yourself }}
+        run: |
+          {
+            echo "### This check found something"
+            echo
+            echo "Open the step with the red cross above: its last lines say which file and what is wrong."
+            if [ -n "$TRY" ]; then
+              echo
+              echo "The same check on your computer:"
+              echo
+              echo '```sh'
+              echo "$TRY"
+              echo '```'
+            fi
+            echo
+            echo "Push the fix to the same branch and the check runs again. Stuck, or sure that it is not your change? Say so in the pull request, that is fine."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::error title=What to do now::Look at the step with the red cross; the summary of this run says how to repeat it at home."

@@ -1,0 +1,45 @@
+name: qemu-boot
+
+# ExtrasPkg's drivers in a firmware that boots in QEMU: QemuTestPkg/README.md.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qemu-boot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    # AArch64, so that the compiler is the native one.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential uuid-dev python3-setuptools acpica-tools qemu-system-arm dosfstools mtools
+          sudo ln -sfn "$RUNNER_TEMP/edk2/BaseTools/Scripts" /Scripts
+      - name: Build
+        run: QemuTestPkg/Scripts/build.sh >build.log 2>&1 || { tail -60 build.log; exit 1; }
+        env:
+          EDK2_DIR: ${{ runner.temp }}/edk2
+      - name: Boot
+        run: |
+          fv=Build/QemuTestExtras/DEBUG_GCC/FV
+          QemuTestPkg/Scripts/test-extras.py --code $fv/QEMU_EFI.fd --vars $fv/QEMU_VARS.fd --out results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qemu-boot
+          path: |
+            results
+            build.log
+          if-no-files-found: ignore

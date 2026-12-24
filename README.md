@@ -1,9 +1,11 @@
 # edk2-extras
 
-Board-independent EDK2 drivers shared by the Rockchip UEFI ports
-([edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) and others). They
-work through GOP, HII and the pointer protocols, so any platform with a
-screen can use them. USB disk mode also needs a DWC3 USB controller.
+Board-independent EDK2 drivers for the Rockchip UEFI ports. They work
+through GOP, HII and the pointer protocols only, so any platform with a
+screen can use them. [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi)
+and [edk2-rk3588](https://github.com/gahingwoo/edk2-rk3588) build them from
+this repository; [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576) still
+has its own copies. USB disk mode also needs a DWC3 USB controller.
 
 ## What is in it
 
@@ -14,6 +16,7 @@ screen can use them. USB disk mode also needs a DWC3 USB controller.
 | `ExtrasPkg/Drivers/ScreenshotDxe` | Ctrl+Alt+F12 (F12 on serial) saves the screen as a PNG under `\uefi-screenshots` on a USB stick. Produces the screenshot protocol. |
 | `ExtrasPkg/Drivers/DebugReportDxe` | Device Manager > Debug Report, or Ctrl+Alt+F11: saves a summary, ACPI tables, the device tree, screenshots of every setup page and the firmware log to `\uefi-debug` on a USB stick. Needs ScreenshotDxe for the pictures. |
 | `ExtrasPkg/Drivers/UsbDiskModeDxe` | Device Manager > USB Disk Mode: shows the eMMC, an NVMe drive or an SD card to a PC as a USB disk (USB 3 or USB 2). Needs two small protocols from the platform, see below. |
+| `ExtrasPkg/Library/BootEntryLib` | For a platform's boot manager: deletes the boot entries of partitions that are gone from an eMMC or NVMe drive that is there, and says whether an entry's partition is connected and whether there is a system U-Boot can start. |
 | `ExtrasPkg/Library/MemLogDebugLib`, `MemLogPlatformPeiLib` | Optional: keep the DEBUG output in memory too, for the report's `firmware-log.txt`. |
 | `ExtrasPkg/Include/Protocol/RockchipOnScreenKeyboard.h` | The keyboard's protocol for touch screen drivers, plus the click protocols the patched setup browser uses. |
 | `ExtrasPkg/Include/Protocol/RockchipScreenshot.h` | The screenshot protocol. The keyboard hides itself while a screenshot driver that produces it takes a picture. |
@@ -178,9 +181,15 @@ Without them the keyboard works the same and clicks act as Enter.
 build -p ExtrasPkg/ExtrasPkg.dsc -a AARCH64 -t GCC -b RELEASE
 ```
 
+## Help
+
+Test, build and send a change: [CONTRIBUTING](CONTRIBUTING.md)
+([简体中文](CONTRIBUTING.zh-CN.md)).
+
 ## License
 
 BSD-2-Clause-Patent, see [LICENSE](LICENSE). The glyph bitmaps in
 `ZhHansGlyphs.c` are a subset of GNU Unifont, under
 `OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0`
-(`ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt`).
+(`ExtrasPkg/Drivers/ZhHansFontDxe/OFL-1.1.txt`). `ScreenshotDxe` contains
+LodePNG, under the Zlib licence.
