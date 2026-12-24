@@ -1,0 +1,16 @@
+/** @file
+ *
+ *  PowerKeyDxe strings.
+ *
+ *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+ *
+ *  SPDX-License-Identifier: BSD-2-Clause-Patent
+ *
+ **/
+
+#langdef en-US "English"
+#langdef zh-Hans "\wide简体中文\narrow"
+
+#string STR_POWERING_OFF         #language en-US "Powering off"
+
+#string STR_POWERING_OFF         #language zh-Hans "\wide正在关机\narrow"

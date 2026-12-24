@@ -1,0 +1,50 @@
+## @file
+#  The power key in the firmware: held for a second, it switches the board
+#  off.  The platform gives the way to its PMIC (PowerKeyPmicLib).
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = PowerKeyDxe
+  FILE_GUID                      = c2a7d9f4-1f0b-4e55-a3b7-58d1e6c4920a
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = PowerKeyDxeEntry
+
+[Sources]
+  HoldPlan.h
+  PowerKeyDxe.c
+  PowerKeyStrings.uni
+  Rk806Key.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ExtrasPkg/ExtrasPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  HiiLib
+  MemoryAllocationLib
+  PowerKeyPmicLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gExtrasPowerKeyProtocolGuid           ## PRODUCES
+
+[Guids]
+  gEfiEndOfDxeEventGroupGuid
+  gEfiEventExitBootServicesGuid
+
+[Depex]
+  gEfiHiiDatabaseProtocolGuid AND gEfiVariableArchProtocolGuid AND
+  gEfiResetArchProtocolGuid

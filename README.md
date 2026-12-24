@@ -98,6 +98,16 @@ RK3576 board, fixed by giving the USB drivers the plain serial `DebugLib`.
 A module of the platform that includes `RockchipOnScreenKeyboard.h` or
 `RockchipScreenshot.h` lists `ExtrasPkg/ExtrasPkg.dec` under `[Packages]`.
 
+## Power key
+
+`ExtrasPkg/Drivers/PowerKeyDxe/PowerKeyDxe.inf` switches the board off when its
+power key is held for a second, anywhere in the firmware. A tap does nothing.
+The key is on an RK806 PMIC; the platform gives the way to its registers with a
+`PowerKeyPmicLib` (`Include/Library/PowerKeyPmicLib.h`, two functions, SPI or
+I2C). The driver only reads, and stops when an operating system takes over. A
+driver that must not be switched off in the middle takes the key
+(`Include/Protocol/PowerKey.h`), as USB disk mode does.
+
 ## USB disk mode
 
 The board shows one storage device to a PC as an ordinary USB mass storage

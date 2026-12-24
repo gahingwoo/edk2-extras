@@ -1,8 +1,8 @@
 ## @file
 #  ExtrasPkg: board-independent UEFI drivers shared by the Rockchip ports
 #  (edk2-rk3576 and others).  The drivers work through GOP, HII and the
-#  pointer protocols; only UsbDiskModeDxe touches hardware, a DWC3 USB
-#  controller the platform hands it.
+#  pointer protocols; only UsbDiskModeDxe (a DWC3 USB controller the platform
+#  hands it) and PowerKeyDxe (through PowerKeyPmicLib) touch hardware.
 #
 #  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
 #
@@ -24,6 +24,9 @@
 
   ##  @libraryclass  The list of systems to start, on a screen and on a serial console.
   SystemListLib|Include/Library/SystemListLib.h
+
+  ##  @libraryclass  The board's way to the PMIC its power key is on.
+  PowerKeyPmicLib|Include/Library/PowerKeyPmicLib.h
 
 [Protocols]
   #
@@ -49,6 +52,12 @@
   #
   gExtrasUsbDiskPlatformProtocolGuid = { 0xd7065e3b, 0xea31, 0x403b, { 0x9f, 0x8c, 0xc7, 0x09, 0x24, 0x41, 0xfe, 0xc7 } }
   gExtrasUsbDiskAutoProtocolGuid     = { 0xf7b69916, 0x52bc, 0x4f77, { 0x80, 0x6b, 0x54, 0x70, 0xd9, 0xf9, 0x7f, 0xec } }
+
+  #
+  # PowerKeyDxe: a driver that must not be switched off in the middle takes
+  # the power key (Include/Protocol/PowerKey.h).
+  #
+  gExtrasPowerKeyProtocolGuid = { 0x0e6fdc6b, 0x6a3c, 0x4b0f, { 0x9b, 0x61, 0x2f, 0x5d, 0x9c, 0x77, 0x41, 0xd8 } }
 
 [Guids]
   ## Also the vendor GUID of the variable BootEntryDisks (BootEntryLib)

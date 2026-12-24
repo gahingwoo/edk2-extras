@@ -1,0 +1,22 @@
+## @file
+#  A PMIC nobody can reach, to compile PowerKeyDxe without a platform.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = PowerKeyPmicLibNull
+  FILE_GUID                      = 8f5e2b61-77c0-4a3d-9a0e-1b4c6d2f8e35
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = PowerKeyPmicLib
+
+[Sources]
+  PowerKeyPmicLibNull.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ExtrasPkg/ExtrasPkg.dec

@@ -12,6 +12,7 @@ It needs gcc, make, git and python3 and takes under a minute. `scripts/tests/run
 | `consumers` | the same for the strings of the firmware trees that use this repository, and a file they name that is gone |
 | `boot-entry-host` | a boot entry deleted while its drive is only unplugged, or kept when its partition is gone |
 | `osk-toggle-host` | where the on-screen keyboard's key is on each screen size |
+| `power-key-host` | the power key: a tap, the press that switched the board on, a bus that does not answer |
 | `usb-disk-host` | USB disk mode: commands, transfers, a write that fails |
 
 **A new test** is a folder here with a `Makefile` that has a `run` target.

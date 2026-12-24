@@ -35,6 +35,7 @@
   MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogDxeLib.inf
   MemoryAllocationLib|MdePkg/Library/UefiMemoryAllocationLib/UefiMemoryAllocationLib.inf
   PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
+  PowerKeyPmicLib|ExtrasPkg/Library/PowerKeyPmicLibNull/PowerKeyPmicLibNull.inf
   PrintLib|MdePkg/Library/BasePrintLib/BasePrintLib.inf
   SerialPortLib|MdePkg/Library/BaseSerialPortLibNull/BaseSerialPortLibNull.inf
   SynchronizationLib|MdePkg/Library/BaseSynchronizationLib/BaseSynchronizationLib.inf
@@ -60,6 +61,7 @@
   ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf
   ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf
   ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf
+  ExtrasPkg/Drivers/PowerKeyDxe/PowerKeyDxe.inf
   ExtrasPkg/Library/BootEntryLib/BootEntryLib.inf
   ExtrasPkg/Library/SystemListLib/SystemListLib.inf
   ExtrasPkg/Library/MemLogDebugLib/MemLogDebugLib.inf
