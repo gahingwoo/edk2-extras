@@ -112,6 +112,39 @@ BootEntryUBootSystems (
   OUT BOOT_ENTRY_UBOOT_SYSTEM         *Systems
   );
 
+//
+// A U-Boot that is told to look for boot.scr, in / and /boot, on partitions 1
+// to Partitions of one drive before it goes by its own order (the TaishanPi
+// 1M: CONFIG_SPL_ROCKCHIP_ARMBIAN_ONCE_BOOTCMD).
+//
+typedef struct {
+  BOOT_ENTRY_DRIVE    Drive;
+  UINT32              Partitions;
+} BOOT_ENTRY_UBOOT_FIRST;
+
+/**
+  The kind of drive of a device path that has no node of a kind known here, or
+  BootEntryDriveUnknown: for a platform whose controllers' paths do not say SD
+  or eMMC.
+**/
+typedef
+BOOT_ENTRY_DRIVE
+(EFIAPI *BOOT_ENTRY_DRIVE_OF)(
+  IN CONST EFI_DEVICE_PATH_PROTOCOL  *DevicePath
+  );
+
+/**
+  BootEntryUBootSystems () for such a U-Boot: a system it finds that way comes
+  first in Systems, and is Sure.  First NULL: U-Boot's own order.
+**/
+UINTN
+EFIAPI
+BootEntryUBootSystemsFirst (
+  IN  BOOT_ENTRY_DRIVE_OF           PlatformDriveOf  OPTIONAL,
+  IN  CONST BOOT_ENTRY_UBOOT_FIRST  *First           OPTIONAL,
+  OUT BOOT_ENTRY_UBOOT_SYSTEM       *Systems
+  );
+
 /**
   Which of Systems does U-Boot start?
 

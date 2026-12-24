@@ -151,6 +151,14 @@ static void uboot_tests(void)
     CHECK(BepUBootLooksAt(0, 0, 1) && !BepUBootLooksAt(0, 0, 2), "none bootable: the first partition");
     CHECK(BepUBootLooksAt(1, 1, 4) && !BepUBootLooksAt(1, 0, 1), "one bootable: that one");
 
+    /* TaishanPi 1M: boot.scr on partitions 1 to 4 of the eMMC, then U-Boot's order */
+    CHECK(BepUBootFirst(3, 4, 1, 0, 1) == BEP_FIRST_YES, "boot.scr on a partition it looks at");
+    CHECK(BepUBootFirst(2, 4, 0, 1, 1) == BEP_FIRST_YES, "an unread root with an Armbian label");
+    CHECK(BepUBootFirst(2, 4, 0, 1, 0) == BEP_FIRST_MAYBE, "an unread Linux file system");
+    CHECK(BepUBootFirst(2, 4, 0, 0, 1) == BEP_FIRST_NO, "extlinux.conf only: U-Boot's order decides");
+    CHECK(BepUBootFirst(5, 4, 1, 0, 1) == BEP_FIRST_NO && BepUBootFirst(0, 4, 1, 0, 1) == BEP_FIRST_NO,
+          "a partition it does not look at");
+
     CHECK(BepIsArmbianLabel((bep_u8 *)"armbi_root\0\0\0\0\0", 16, 1), "armbi_root");
     CHECK(BepIsArmbianLabel((bep_u8 *)"Armbian", 7, 1), "Armbian");
     CHECK(!BepIsArmbianLabel((bep_u8 *)"debian", 6, 1) && !BepIsArmbianLabel((bep_u8 *)"arm", 3, 1), "another one");

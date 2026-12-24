@@ -264,6 +264,30 @@ BepUBootLooksAt (int DiskHasBootable, int Bootable, bep_u32 Number)
 }
 
 /*
+ * A U-Boot that is told to run boot.scr of partitions 1 to Max of one drive
+ * first: what does it do with a partition of that drive?  Script: boot.scr
+ * was seen there; Unread: a Linux file system that cannot be opened here;
+ * Armbian: a label says so, and an Armbian has boot.scr.
+ */
+#define BEP_FIRST_NO     0
+#define BEP_FIRST_MAYBE  1
+#define BEP_FIRST_YES    2
+
+static inline int
+BepUBootFirst (bep_u32 Number, bep_u32 Max, int Script, int Unread, int Armbian)
+{
+  if ((Number == 0) || (Number > Max)) {
+    return BEP_FIRST_NO;
+  }
+
+  if (Script || (Unread && Armbian)) {
+    return BEP_FIRST_YES;
+  }
+
+  return Unread ? BEP_FIRST_MAYBE : BEP_FIRST_NO;
+}
+
+/*
  * Does a label (Step bytes a character, Size bytes, NUL terminated or full)
  * start with "armbi", in any case?
  */

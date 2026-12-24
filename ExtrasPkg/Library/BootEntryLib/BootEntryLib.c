@@ -556,15 +556,17 @@ BootEntryPartitionIsHere (
 
 /**
   Does Volume have a file U-Boot's script and extlinux boot methods look for?
+  *Script: it is boot.scr.
 **/
 STATIC
 BOOLEAN
 VolumeStartsWithUBoot (
-  IN EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Volume
+  IN  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Volume,
+  OUT BOOLEAN                          *Script  OPTIONAL
   )
 {
   STATIC CONST CHAR16  *Files[] = {
-    L"\\boot\\boot.scr",
+    L"\\boot\\boot.scr",             // these two are *Script
     L"\\boot.scr",
     L"\\boot\\extlinux\\extlinux.conf",
     L"\\extlinux\\extlinux.conf",
@@ -586,6 +588,9 @@ VolumeStartsWithUBoot (
     if (!EFI_ERROR (Root->Open (Root, &File, (CHAR16 *)Files[Index], EFI_FILE_MODE_READ, 0))) {
       File->Close (File);
       Found = TRUE;
+      if (Script != NULL) {
+        *Script = (BOOLEAN)(Index < 2);
+      }
     }
   }
 
@@ -650,7 +655,7 @@ BootEntryUBootSystemIsHere (
     }
 
     Opened = (BOOLEAN)!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Volume));
-    Found  = Opened ? VolumeStartsWithUBoot (Volume) : IsUnreadLinuxFs (Handles[Index], BlockIo);
+    Found  = Opened ? VolumeStartsWithUBoot (Volume, NULL) : IsUnreadLinuxFs (Handles[Index], BlockIo);
     if (Found) {
       Text = ConvertDevicePathToText (DevicePathFromHandle (Handles[Index]), FALSE, FALSE);
       DEBUG ((
@@ -755,7 +760,8 @@ STATIC
 BOOT_ENTRY_DRIVE
 DriveOf (
   IN CONST EFI_DEVICE_PATH_PROTOCOL  *DevicePath,
-  IN CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath  OPTIONAL
+  IN CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath        OPTIONAL,
+  IN BOOT_ENTRY_DRIVE_OF             PlatformDriveOf  OPTIONAL
   )
 {
   CONST EFI_DEVICE_PATH_PROTOCOL  *Node;
@@ -791,7 +797,7 @@ DriveOf (
     }
   }
 
-  return BootEntryDriveUnknown;
+  return (PlatformDriveOf != NULL) ? PlatformDriveOf (DevicePath) : BootEntryDriveUnknown;
 }
 
 /**
@@ -850,10 +856,15 @@ UBootLooksAt (
   return (BOOLEAN)(BepUBootLooksAt (Index < PartitionCount, PartitionIsBootable (Partition), This.Number) != 0);
 }
 
+/**
+  BootEntryUBootSystems and BootEntryUBootSystemsFirst.
+**/
+STATIC
 UINTN
-EFIAPI
-BootEntryUBootSystems (
-  IN  CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath  OPTIONAL,
+UBootSystems (
+  IN  CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath        OPTIONAL,
+  IN  BOOT_ENTRY_DRIVE_OF             PlatformDriveOf  OPTIONAL,
+  IN  CONST BOOT_ENTRY_UBOOT_FIRST    *First           OPTIONAL,
   OUT BOOT_ENTRY_UBOOT_SYSTEM         *Systems
   )
 {
@@ -875,6 +886,12 @@ BootEntryUBootSystems (
   BOOLEAN                          Armbian;
   BOOLEAN                          Sure;
   BOOT_ENTRY_UBOOT_SYSTEM          Each[BootEntryDriveMax];
+  BOOT_ENTRY_DRIVE                 Drive;
+  BEP_PARTITION                    This;
+  BOOLEAN                          Script;
+  int                              Now;
+  int                              Best;          // BEP_FIRST_*, of First->Drive
+  UINTN                            Place;
 
   if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles))) {
     return 0;
@@ -887,6 +904,7 @@ BootEntryUBootSystems (
 
   ZeroMem (Here, sizeof (Here));
   ZeroMem (Each, sizeof (Each));
+  Best = BEP_FIRST_NO;
   for (Index = 0; Index < Count; Index++) {
     DevicePath = DevicePathFromHandle (Handles[Index]);
     if (  (DevicePath == NULL)
@@ -898,7 +916,8 @@ BootEntryUBootSystems (
 
     Volume = NULL;
     Opened = (BOOLEAN)!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Volume));
-    if (!(Opened ? VolumeStartsWithUBoot (Volume) : IsUnreadLinuxFs (Handles[Index], BlockIo))) {
+    Script = FALSE;
+    if (!(Opened ? VolumeStartsWithUBoot (Volume, &Script) : IsUnreadLinuxFs (Handles[Index], BlockIo))) {
       continue;
     }
 
@@ -908,7 +927,25 @@ BootEntryUBootSystems (
 
     Armbian = VolumeIsArmbian (Handles[Index], Opened ? Volume : NULL, Partition);
     Sure    = (BOOLEAN)((Opened || Armbian) && UBootLooksAt (DevicePath, Partition, Partitions, PartitionCount));
-    System  = &Each[DriveOf (DevicePath, EmmcPath)];
+    Drive   = DriveOf (DevicePath, EmmcPath, PlatformDriveOf);
+    System  = &Each[Drive];
+    if (  (First != NULL) && (Drive == First->Drive)
+       && PartitionOf (DevicePath, GetDevicePathSize (DevicePath), &This))
+    {
+      Now = BepUBootFirst (This.Number, First->Partitions, Script, !Opened, Armbian);
+      if (Now > Best) {
+        Best                = Now;
+        Here[Drive]         = TRUE;
+        System->Sure        = (BOOLEAN)(Now == BEP_FIRST_YES);
+        System->Armbian     = Armbian;
+        continue;
+      }
+    }
+
+    if ((Best != BEP_FIRST_NO) && (Drive == First->Drive)) {
+      continue;                           // that one is started before this
+    }
+
     if (!Here[System - Each] || (Sure && !System->Sure)) {
       Here[System - Each] = TRUE;
       System->Sure        = Sure;
@@ -925,7 +962,23 @@ BootEntryUBootSystems (
   FreePool (Handles);
 
   Found = 0;
-  for (Index = 0; Index < BootEntryDriveMax; Index++) {
+  for (Place = 0; Place <= BootEntryDriveMax; Place++) {
+    //
+    // First->Drive before the others when something on it is found that way.
+    //
+    if (Place == 0) {
+      if (Best == BEP_FIRST_NO) {
+        continue;
+      }
+
+      Index = First->Drive;
+    } else {
+      Index = Place - 1;
+      if ((Best != BEP_FIRST_NO) && (Index == (UINTN)First->Drive)) {
+        continue;
+      }
+    }
+
     if (Here[Index]) {
       Systems[Found]       = Each[Index];
       Systems[Found].Drive = (BOOT_ENTRY_DRIVE)Index;
@@ -943,6 +996,27 @@ BootEntryUBootSystems (
   }
 
   return Found;
+}
+
+UINTN
+EFIAPI
+BootEntryUBootSystems (
+  IN  CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath  OPTIONAL,
+  OUT BOOT_ENTRY_UBOOT_SYSTEM         *Systems
+  )
+{
+  return UBootSystems (EmmcPath, NULL, NULL, Systems);
+}
+
+UINTN
+EFIAPI
+BootEntryUBootSystemsFirst (
+  IN  BOOT_ENTRY_DRIVE_OF           PlatformDriveOf  OPTIONAL,
+  IN  CONST BOOT_ENTRY_UBOOT_FIRST  *First           OPTIONAL,
+  OUT BOOT_ENTRY_UBOOT_SYSTEM       *Systems
+  )
+{
+  return UBootSystems (NULL, PlatformDriveOf, First, Systems);
 }
 
 UINTN
