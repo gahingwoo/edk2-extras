@@ -159,15 +159,16 @@ class Partition:
 
 class Disk:
     """
-    A GPT disk.  bus: "nvme", "usb", "virtio" or, once in a machine, "sd" or
+    A GPT disk.  bus: "nvme", "usb", "virtio", once in a machine "sd", or
     "mmio" (virtio on the platform bus: its device path has no PCI in it, like
     a storage controller of an SoC).  "usb-later" is a USB disk that is not
-    there until Machine.plug().  areas: {sector: bytes} outside the partitions.
+    there until Machine.plug().  areas: {sector: bytes} outside the partitions,
+    the first of which starts at sector first.
     """
 
-    def __init__(self, bus, partitions=(), mib=64, areas=None):
+    def __init__(self, bus, partitions=(), mib=64, areas=None, first=2048):
         self.bus, self.partitions, self.mib, self.areas = bus, list(partitions), mib, areas or {}
-        start = 2048
+        start = first
         for number, part in enumerate(self.partitions, 1):
             part.number, part.start = number, start
             start += part.sectors
