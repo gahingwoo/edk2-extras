@@ -61,4 +61,5 @@
   ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf
   ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf
   ExtrasPkg/Library/BootEntryLib/BootEntryLib.inf
+  ExtrasPkg/Library/SystemListLib/SystemListLib.inf
   ExtrasPkg/Library/MemLogDebugLib/MemLogDebugLib.inf
