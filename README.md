@@ -121,7 +121,7 @@ The platform provides, for a port whose controller is a DWC3:
    coherent) and `ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf`; the
    same `INF` in the DXE firmware volume.
 4. `PcdUsbDiskVendorId` and `PcdUsbDiskProductId`. The defaults are a
-   pid.codes test ID and must not be released.
+   pid.codes test ID and must not be released: set others in the `.dsc`.
 
 5. Optional, for an installer on the PC ([docs/USB-DISK-AUTO.md](docs/USB-DISK-AUTO.md)):
    `gExtrasUsbDiskPlatformProtocolGuid` (`Include/Protocol/UsbDiskAuto.h`),

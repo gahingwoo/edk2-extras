@@ -65,8 +65,9 @@
   #
   # UsbDiskModeDxe: the USB vendor and product ID the board shows as a disk.
   # The default is one of pid.codes' test IDs, which must not go into a
-  # release: register a product ID there (it is free for open source) and
-  # set it here first.
+  # release: a platform that releases the mode sets another one in its .dsc.
+  # A product ID of the project's own is asked for in
+  # https://github.com/pidcodes/pidcodes.github.com/pull/1490.
   #
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId|0x1209|UINT16|0x00000004
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0001|UINT16|0x00000005

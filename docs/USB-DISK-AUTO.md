@@ -85,7 +85,7 @@ for 10 seconds and the board takes the timeout action.
 
 | | Installer's request | Started from the menu |
 |---|---|---|
-| USB ID | 1209:0001, a test ID that will change before a release | same |
+| USB ID | Not fixed, see below | same |
 | manufacturer | `Rockchip` | same |
 | product | `USB Disk eMMC`, `USB Disk SD`, `USB Disk NVMe` | same |
 | serial number | 56 digits: board (8), unit (16), token (32) | unit (16) |
@@ -95,6 +95,15 @@ for 10 seconds and the board takes the timeout action.
 | SCSI unit serial number (page 80h) | the USB serial number | same |
 
 All digits are 0-9 and A-F.
+
+**The USB ID changes over time**, so do not look for one ID alone: take the
+manufacturer and the product, with any of these IDs, and expect new ones.
+
+| USB ID | Where |
+|---|---|
+| 1d6b:0104 | edk2-rk3576 0.7.0 and later, until the project has an ID of its own. The Linux Foundation's ID for a multifunction gadget; many other devices show it |
+| 1209:ED2D | asked for as the project's own ID ([pid.codes 1490](https://github.com/pidcodes/pidcodes.github.com/pull/1490)) |
+| 1209:0001 | test builds only, never released |
 
 **The name is for people and proves nothing**: any disk may carry it. Use the
 names and the serial number to find candidates, and write only to a disk whose
