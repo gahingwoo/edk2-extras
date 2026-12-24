@@ -37,6 +37,7 @@
 
 [Guids]
   gEfiDiskInfoSdMmcInterfaceGuid        ## SOMETIMES_CONSUMES ## GUID
+  gEfiFileSystemInfoGuid                ## SOMETIMES_CONSUMES ## GUID
   gEfiGlobalVariableGuid                ## CONSUMES ## Variable:L"BootOrder", L"Boot####"
   gExtrasPkgTokenSpaceGuid              ## CONSUMES ## Variable:L"BootEntryDisks"
 

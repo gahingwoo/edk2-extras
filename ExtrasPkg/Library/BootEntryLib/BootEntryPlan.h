@@ -227,6 +227,72 @@ BepIsGone (const BEP_PARTITION *P, const BEP_PARTITION *Here, bep_u32 HereCount)
 }
 
 /*
+ * The first system U-Boot starts among Count drives in its order (Drive 0:
+ * not known which), or Count when that cannot be told.  A single one that it
+ * may start is the one.
+ */
+static inline bep_u32
+BepUBootStarts (const bep_u8 *Drive, const bep_u8 *Sure, bep_u32 Count)
+{
+  bep_u32  Index;
+
+  if ((Count == 0) || (Drive[0] == 0)) {
+    return Count;
+  }
+
+  if (Count == 1) {
+    return 0;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    if (Drive[Index] == 0) {
+      return Count;
+    }
+  }
+
+  return Sure[0] ? 0 : Count;
+}
+
+/*
+ * Does U-Boot's "bootflow scan" look at this partition?  Number 0 is a disk
+ * without partitions.
+ */
+static inline int
+BepUBootLooksAt (int DiskHasBootable, int Bootable, bep_u32 Number)
+{
+  return (Number == 0) || (DiskHasBootable ? Bootable : (Number == 1));
+}
+
+/*
+ * Does a label (Step bytes a character, Size bytes, NUL terminated or full)
+ * start with "armbi", in any case?
+ */
+static inline int
+BepIsArmbianLabel (const bep_u8 *Label, bep_u32 Size, bep_u32 Step)
+{
+  static const bep_u8  Want[5] = { 'a', 'r', 'm', 'b', 'i' };
+  bep_u32              Index;
+  bep_u8               Char;
+
+  if (Size < 5u * Step) {
+    return 0;
+  }
+
+  for (Index = 0; Index < 5u; Index++) {
+    Char = Label[Index * Step];
+    if ((Char >= 'A') && (Char <= 'Z')) {
+      Char = (bep_u8)(Char + 'a' - 'A');
+    }
+
+    if ((Char != Want[Index]) || ((Step > 1u) && (Label[Index * Step + 1u] != 0))) {
+      return 0;
+    }
+  }
+
+  return 1;
+}
+
+/*
  * Do the bytes at 1 KiB of a volume (at least 58 of them) and at 64 KiB + 64
  * (at least 8) say that it is ext2 to ext4, or btrfs?
  */

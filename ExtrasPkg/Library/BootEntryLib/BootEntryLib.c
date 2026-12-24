@@ -9,6 +9,7 @@
  **/
 
 #include <Uefi.h>
+#include <Guid/FileSystemInfo.h>
 #include <Guid/GlobalVariable.h>
 #include <IndustryStandard/Nvme.h>
 #include <Library/BaseLib.h>
@@ -667,4 +668,302 @@ BootEntryUBootSystemIsHere (
 
   FreePool (Handles);
   return Found;
+}
+
+/**
+  Does the file system, or the partition it is in, say that it is Armbian's?
+**/
+STATIC
+BOOLEAN
+VolumeIsArmbian (
+  IN EFI_HANDLE                       Handle,
+  IN EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Volume  OPTIONAL,
+  IN EFI_PARTITION_INFO_PROTOCOL      *Partition  OPTIONAL
+  )
+{
+  STATIC CONST CHAR16  *Files[] = {
+    L"\\boot\\armbianEnv.txt",
+    L"\\armbianEnv.txt",
+    L"\\etc\\armbian-release"
+  };
+
+  EFI_FILE_PROTOCOL      *Root;
+  EFI_FILE_PROTOCOL      *File;
+  EFI_BLOCK_IO_PROTOCOL  *BlockIo;
+  EFI_DISK_IO_PROTOCOL   *DiskIo;
+  UINT8                  Label[16];
+  UINT8                  Info[SIZE_OF_EFI_FILE_SYSTEM_INFO + 64 * sizeof (CHAR16)];
+  UINTN                  Size;
+  UINTN                  Index;
+  BOOLEAN                Found;
+
+  if (  (Partition != NULL) && (Partition->Type == PARTITION_TYPE_GPT)
+     && BepIsArmbianLabel ((CONST UINT8 *)Partition->Info.Gpt.PartitionName, sizeof (Partition->Info.Gpt.PartitionName), 2))
+  {
+    return TRUE;
+  }
+
+  if (Volume == NULL) {
+    //
+    // The label in the superblock: ext2 to ext4 at 1 KiB + 120, btrfs at
+    // 64 KiB + 299.
+    //
+    if (  EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo))
+       || EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiDiskIoProtocolGuid, (VOID **)&DiskIo)))
+    {
+      return FALSE;
+    }
+
+    if (  !EFI_ERROR (DiskIo->ReadDisk (DiskIo, BlockIo->Media->MediaId, SIZE_1KB + 120, sizeof (Label), Label))
+       && BepIsArmbianLabel (Label, sizeof (Label), 1))
+    {
+      return TRUE;
+    }
+
+    return (BOOLEAN)(  !EFI_ERROR (DiskIo->ReadDisk (DiskIo, BlockIo->Media->MediaId, SIZE_64KB + 299, sizeof (Label), Label))
+                    && BepIsArmbianLabel (Label, sizeof (Label), 1));
+  }
+
+  if (EFI_ERROR (Volume->OpenVolume (Volume, &Root))) {
+    return FALSE;
+  }
+
+  Found = FALSE;
+  for (Index = 0; (Index < ARRAY_SIZE (Files)) && !Found; Index++) {
+    if (!EFI_ERROR (Root->Open (Root, &File, (CHAR16 *)Files[Index], EFI_FILE_MODE_READ, 0))) {
+      File->Close (File);
+      Found = TRUE;
+    }
+  }
+
+  Size = sizeof (Info);
+  if (  !Found
+     && !EFI_ERROR (Root->GetInfo (Root, &gEfiFileSystemInfoGuid, &Size, Info))
+     && (Size > SIZE_OF_EFI_FILE_SYSTEM_INFO))
+  {
+    Found = (BOOLEAN)(BepIsArmbianLabel (Info + SIZE_OF_EFI_FILE_SYSTEM_INFO, (UINT32)(Size - SIZE_OF_EFI_FILE_SYSTEM_INFO), 2) != 0);
+  }
+
+  Root->Close (Root);
+  return Found;
+}
+
+/**
+  The kind of drive DevicePath is on.
+**/
+STATIC
+BOOT_ENTRY_DRIVE
+DriveOf (
+  IN CONST EFI_DEVICE_PATH_PROTOCOL  *DevicePath,
+  IN CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath  OPTIONAL
+  )
+{
+  CONST EFI_DEVICE_PATH_PROTOCOL  *Node;
+  UINTN                           Size;
+
+  if (EmmcPath != NULL) {
+    Size = GetDevicePathSize (EmmcPath) - END_DEVICE_PATH_LENGTH;
+    if ((GetDevicePathSize (DevicePath) > Size) && (CompareMem (DevicePath, EmmcPath, Size) == 0)) {
+      return BootEntryDriveEmmc;
+    }
+  }
+
+  for (Node = DevicePath; !IsDevicePathEnd (Node); Node = NextDevicePathNode (Node)) {
+    if (DevicePathType (Node) != MESSAGING_DEVICE_PATH) {
+      continue;
+    }
+
+    switch (DevicePathSubType (Node)) {
+      case MSG_SD_DP:
+        return BootEntryDriveSd;
+      case MSG_EMMC_DP:
+        return BootEntryDriveEmmc;
+      case MSG_NVME_NAMESPACE_DP:
+        return BootEntryDriveNvme;
+      case MSG_SATA_DP:
+        return BootEntryDriveSata;
+      case MSG_USB_DP:
+      case MSG_USB_CLASS_DP:
+      case MSG_USB_WWID_DP:
+        return BootEntryDriveUsb;
+      default:
+        break;
+    }
+  }
+
+  return BootEntryDriveUnknown;
+}
+
+/**
+  Is Partition marked as bootable (GPT: the legacy BIOS attribute)?
+**/
+STATIC
+BOOLEAN
+PartitionIsBootable (
+  IN CONST EFI_PARTITION_INFO_PROTOCOL  *Partition
+  )
+{
+  if (Partition->Type == PARTITION_TYPE_GPT) {
+    return (BOOLEAN)((Partition->Info.Gpt.Attributes & BIT2) != 0);
+  }
+
+  return (BOOLEAN)((Partition->Type == PARTITION_TYPE_MBR) && (Partition->Info.Mbr.BootIndicator == 0x80));
+}
+
+/**
+  Does "bootflow scan" of U-Boot look at the partition DevicePath names?
+**/
+STATIC
+BOOLEAN
+UBootLooksAt (
+  IN EFI_DEVICE_PATH_PROTOCOL           *DevicePath,
+  IN CONST EFI_PARTITION_INFO_PROTOCOL  *Partition,
+  IN CONST EFI_HANDLE                   *Partitions,
+  IN UINTN                              PartitionCount
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL     *Other;
+  EFI_PARTITION_INFO_PROTOCOL  *Info;
+  BEP_PARTITION                This;
+  UINT32                       Hd;
+  UINTN                        Size;
+  UINTN                        Index;
+
+  Size = GetDevicePathSize (DevicePath);
+  if ((Partition == NULL) || !PartitionOf (DevicePath, Size, &This)) {
+    return (BOOLEAN)(BepUBootLooksAt (0, 0, 0) != 0);
+  }
+
+  Hd = BepFindHd ((CONST UINT8 *)DevicePath, (UINT32)Size);
+  for (Index = 0; Index < PartitionCount; Index++) {
+    Other = DevicePathFromHandle (Partitions[Index]);
+    if (  (Other != NULL)
+       && (GetDevicePathSize (Other) > Hd)
+       && (CompareMem (Other, DevicePath, Hd) == 0)
+       && !EFI_ERROR (gBS->HandleProtocol (Partitions[Index], &gEfiPartitionInfoProtocolGuid, (VOID **)&Info))
+       && PartitionIsBootable (Info))
+    {
+      break;
+    }
+  }
+
+  return (BOOLEAN)(BepUBootLooksAt (Index < PartitionCount, PartitionIsBootable (Partition), This.Number) != 0);
+}
+
+UINTN
+EFIAPI
+BootEntryUBootSystems (
+  IN  CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath  OPTIONAL,
+  OUT BOOT_ENTRY_UBOOT_SYSTEM         *Systems
+  )
+{
+  STATIC CONST CHAR8  *Names[BootEntryDriveMax] = { "unknown drive", "SD card", "eMMC", "NVMe", "SATA", "USB" };
+
+  EFI_HANDLE                       *Handles;
+  UINTN                            Count;
+  EFI_HANDLE                       *Partitions;
+  UINTN                            PartitionCount;
+  UINTN                            Index;
+  UINTN                            Found;
+  EFI_BLOCK_IO_PROTOCOL            *BlockIo;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Volume;
+  EFI_PARTITION_INFO_PROTOCOL      *Partition;
+  EFI_DEVICE_PATH_PROTOCOL         *DevicePath;
+  BOOT_ENTRY_UBOOT_SYSTEM          *System;
+  BOOLEAN                          Here[BootEntryDriveMax];
+  BOOLEAN                          Opened;
+  BOOLEAN                          Armbian;
+  BOOLEAN                          Sure;
+  BOOT_ENTRY_UBOOT_SYSTEM          Each[BootEntryDriveMax];
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles))) {
+    return 0;
+  }
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiPartitionInfoProtocolGuid, NULL, &PartitionCount, &Partitions))) {
+    Partitions     = NULL;
+    PartitionCount = 0;
+  }
+
+  ZeroMem (Here, sizeof (Here));
+  ZeroMem (Each, sizeof (Each));
+  for (Index = 0; Index < Count; Index++) {
+    DevicePath = DevicePathFromHandle (Handles[Index]);
+    if (  (DevicePath == NULL)
+       || EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo))
+       || !BlockIo->Media->MediaPresent)
+    {
+      continue;
+    }
+
+    Volume = NULL;
+    Opened = (BOOLEAN)!EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Volume));
+    if (!(Opened ? VolumeStartsWithUBoot (Volume) : IsUnreadLinuxFs (Handles[Index], BlockIo))) {
+      continue;
+    }
+
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiPartitionInfoProtocolGuid, (VOID **)&Partition))) {
+      Partition = NULL;
+    }
+
+    Armbian = VolumeIsArmbian (Handles[Index], Opened ? Volume : NULL, Partition);
+    Sure    = (BOOLEAN)((Opened || Armbian) && UBootLooksAt (DevicePath, Partition, Partitions, PartitionCount));
+    System  = &Each[DriveOf (DevicePath, EmmcPath)];
+    if (!Here[System - Each] || (Sure && !System->Sure)) {
+      Here[System - Each] = TRUE;
+      System->Sure        = Sure;
+      System->Armbian     = Armbian;
+    } else if (Sure == System->Sure) {
+      System->Armbian = (BOOLEAN)(System->Armbian || Armbian);
+    }
+  }
+
+  if (Partitions != NULL) {
+    FreePool (Partitions);
+  }
+
+  FreePool (Handles);
+
+  Found = 0;
+  for (Index = 0; Index < BootEntryDriveMax; Index++) {
+    if (Here[Index]) {
+      Systems[Found]       = Each[Index];
+      Systems[Found].Drive = (BOOT_ENTRY_DRIVE)Index;
+      DEBUG ((
+        DEBUG_INFO,
+        "%a: %u. %a on the %a%a\n",
+        __func__,
+        (UINT32)Found + 1,
+        Each[Index].Armbian ? "Armbian" : "Linux",
+        Names[Index],
+        Each[Index].Sure ? "" : ", U-Boot may pass it over"
+        ));
+      Found++;
+    }
+  }
+
+  return Found;
+}
+
+UINTN
+EFIAPI
+BootEntryUBootStarts (
+  IN CONST BOOT_ENTRY_UBOOT_SYSTEM  *Systems,
+  IN UINTN                          Count
+  )
+{
+  UINT8  Drive[BootEntryDriveMax];
+  UINT8  Sure[BootEntryDriveMax];
+  UINTN  Index;
+
+  if (Count > BootEntryDriveMax) {
+    return Count;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    Drive[Index] = (UINT8)Systems[Index].Drive;
+    Sure[Index]  = Systems[Index].Sure ? 1 : 0;
+  }
+
+  return BepUBootStarts (Drive, Sure, (UINT32)Count);
 }

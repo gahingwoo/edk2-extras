@@ -16,7 +16,7 @@ has its own copies. USB disk mode also needs a DWC3 USB controller.
 | `ExtrasPkg/Drivers/ScreenshotDxe` | Ctrl+Alt+F12 (F12 on serial) saves the screen as a PNG under `\uefi-screenshots` on a USB stick. Produces the screenshot protocol. |
 | `ExtrasPkg/Drivers/DebugReportDxe` | Device Manager > Debug Report, or Ctrl+Alt+F11: saves a summary, ACPI tables, the device tree, screenshots of every setup page and the firmware log to `\uefi-debug` on a USB stick. Needs ScreenshotDxe for the pictures. |
 | `ExtrasPkg/Drivers/UsbDiskModeDxe` | Device Manager > USB Disk Mode: shows the eMMC, an NVMe drive or an SD card to a PC as a USB disk (USB 3 or USB 2). Needs two small protocols from the platform, see below. |
-| `ExtrasPkg/Library/BootEntryLib` | For a platform's boot manager: deletes the boot entries of partitions that are gone from an eMMC or NVMe drive that is there, and says whether an entry's partition is connected and whether there is a system U-Boot can start. |
+| `ExtrasPkg/Library/BootEntryLib` | For a platform's boot manager: deletes the boot entries of partitions that are gone from an eMMC or NVMe drive that is there, and says whether an entry's partition is connected and which drive has a system U-Boot can start, and which one it takes. |
 | `ExtrasPkg/Library/MemLogDebugLib`, `MemLogPlatformPeiLib` | Optional: keep the DEBUG output in memory too, for the report's `firmware-log.txt`. |
 | `ExtrasPkg/Include/Protocol/RockchipOnScreenKeyboard.h` | The keyboard's protocol for touch screen drivers, plus the click protocols the patched setup browser uses. |
 | `ExtrasPkg/Include/Protocol/RockchipScreenshot.h` | The screenshot protocol. The keyboard hides itself while a screenshot driver that produces it takes a picture. |

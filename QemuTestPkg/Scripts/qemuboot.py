@@ -150,8 +150,9 @@ class Partition:
     files is bytes, a partition that starts with them and has no file system.
     """
 
-    def __init__(self, files, kind=ESP, mib=6, name="test"):
+    def __init__(self, files, kind=ESP, mib=6, name="test", bootable=False):
         self.files, self.kind, self.sectors, self.name = files, kind, mib * 2048, name
+        self.attributes = 4 if bootable else 0            # "legacy BIOS bootable"
         self.number = self.start = None
         self.guid = uuid.uuid4()
 
@@ -180,7 +181,7 @@ class Disk:
         entries = b""
         for part in self.partitions:
             entries += struct.pack("<16s16sQQQ72s", part.kind.bytes_le, part.guid.bytes_le, part.start,
-                                   part.start + part.sectors - 1, 0, part.name.encode("utf-16-le"))
+                                   part.start + part.sectors - 1, part.attributes, part.name.encode("utf-16-le"))
         entries = entries.ljust(128 * 128, b"\0")
         guid = uuid.uuid4().bytes_le
 

@@ -128,8 +128,39 @@ static void disk_tests(void)
     CHECK(BepIsLinuxFs(k, (bep_u8 *)"_BHRfS_M"), "btrfs");
 }
 
+static void uboot_tests(void)
+{
+    enum { UNKNOWN, SD, EMMC_, NVME_, SATA, USB };
+    static const struct { bep_u8 drive[3], sure[3]; unsigned count, first; const char *what; } S[] = {
+        { { NVME_ }, { 1 }, 1, 0, "only the NVMe drive" },
+        { { NVME_ }, { 0 }, 1, 0, "one that U-Boot may start is the one" },
+        { { EMMC_, NVME_ }, { 1, 1 }, 2, 0, "eMMC before NVMe" },
+        { { SD, NVME_ }, { 1, 1 }, 2, 0, "SD card before NVMe" },
+        { { SD, USB }, { 1, 0 }, 2, 0, "one behind it does not matter" },
+        { { NVME_, USB }, { 0, 1 }, 2, 2, "a btrfs before a sure one: cannot be told" },
+        { { UNKNOWN }, { 1 }, 1, 1, "a drive of no known kind" },
+        { { UNKNOWN, USB }, { 1, 1 }, 2, 2, "one of them of no known kind" },
+        { { 0 }, { 0 }, 0, 0, "none" },
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof S / sizeof *S; i++)
+        CHECK(BepUBootStarts(S[i].drive, S[i].sure, S[i].count) == S[i].first, S[i].what);
+
+    CHECK(BepUBootLooksAt(0, 0, 0), "a disk without partitions");
+    CHECK(BepUBootLooksAt(0, 0, 1) && !BepUBootLooksAt(0, 0, 2), "none bootable: the first partition");
+    CHECK(BepUBootLooksAt(1, 1, 4) && !BepUBootLooksAt(1, 0, 1), "one bootable: that one");
+
+    CHECK(BepIsArmbianLabel((bep_u8 *)"armbi_root\0\0\0\0\0", 16, 1), "armbi_root");
+    CHECK(BepIsArmbianLabel((bep_u8 *)"Armbian", 7, 1), "Armbian");
+    CHECK(!BepIsArmbianLabel((bep_u8 *)"debian", 6, 1) && !BepIsArmbianLabel((bep_u8 *)"arm", 3, 1), "another one");
+    CHECK(BepIsArmbianLabel((bep_u8 *)"A\0r\0m\0b\0i\0", 10, 2), "a GPT name");
+    CHECK(!BepIsArmbianLabel((bep_u8 *)"A\0r\1m\0b\0i\0", 10, 2), "not ASCII");
+}
+
 int main(void)
 {
+    uboot_tests();
     gone_tests();
     remember_tests();
     path_tests();

@@ -68,4 +68,61 @@ BootEntryUBootSystemIsHere (
   VOID
   );
 
+//
+// The drives in the order U-Boot looks at them: boot_targets of its Rockchip
+// boards, "mmc1 mmc0 nvme scsi usb ...", with mmc1 the SD card and mmc0 the
+// eMMC.
+//
+typedef enum {
+  BootEntryDriveUnknown,
+  BootEntryDriveSd,
+  BootEntryDriveEmmc,
+  BootEntryDriveNvme,
+  BootEntryDriveSata,
+  BootEntryDriveUsb,
+  BootEntryDriveMax
+} BOOT_ENTRY_DRIVE;
+
+typedef struct {
+  BOOT_ENTRY_DRIVE    Drive;
+  BOOLEAN             Sure;       // U-Boot starts it when it gets there; else it may
+  BOOLEAN             Armbian;    // else a Linux that does not say so
+} BOOT_ENTRY_UBOOT_SYSTEM;
+
+/**
+  The drives with something BootEntryUBootSystemIsHere () counts, one entry a
+  kind of drive, in U-Boot's order.
+
+  Sure is FALSE for a Linux file system that cannot be opened and has no
+  Armbian label, and for a partition U-Boot's bootflow passes over: on a disk
+  with partitions marked bootable it looks at those, else at the first.
+  Armbian is told by armbian-release, armbianEnv.txt, or a label of the file
+  system or partition that starts with "armbi".
+
+  @param[in]  EmmcPath  the eMMC, for a platform whose device path does not
+                        say eMMC, or NULL
+  @param[out] Systems   room for BootEntryDriveMax
+
+  @return  how many
+**/
+UINTN
+EFIAPI
+BootEntryUBootSystems (
+  IN  CONST EFI_DEVICE_PATH_PROTOCOL  *EmmcPath  OPTIONAL,
+  OUT BOOT_ENTRY_UBOOT_SYSTEM         *Systems
+  );
+
+/**
+  Which of Systems does U-Boot start?
+
+  @return  its index, or Count when that cannot be told: there is none, its
+           drive is not known, or one that it may start comes before
+**/
+UINTN
+EFIAPI
+BootEntryUBootStarts (
+  IN CONST BOOT_ENTRY_UBOOT_SYSTEM  *Systems,
+  IN UINTN                          Count
+  );
+
 #endif // BOOT_ENTRY_LIB_H_
