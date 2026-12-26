@@ -987,13 +987,16 @@ SystemListWait (
 
       //
       // The first key after a finger left the screen is its gesture's.  A
-      // tap starts the entry it is on, and nothing beside the list.
+      // tap starts the entry it is on.  Beside the entries it stays the Enter
+      // it is in the setup pages, for the highlighted entry.
       //
       Tap            = View->TapEnded;
       View->TapEnded = FALSE;
       if (Tap && (Key->ScanCode == SCAN_NULL) && (Key->UnicodeChar == CHAR_CARRIAGE_RETURN) && (View->Gop != NULL)) {
         *Item = View->TapItem;
-        return (*Item < View->List->Count) ? SystemListPick : SystemListTouch;
+        if (*Item < View->List->Count) {
+          return SystemListPick;
+        }
       }
 
       return SystemListKey;
