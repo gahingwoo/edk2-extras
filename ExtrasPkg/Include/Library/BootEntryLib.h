@@ -70,8 +70,9 @@ BootEntryUBootSystemIsHere (
 
 //
 // The drives in the order U-Boot looks at them: boot_targets of its Rockchip
-// boards, "mmc1 mmc0 nvme scsi usb ...", with mmc1 the SD card and mmc0 the
-// eMMC.
+// boards, "mmc1 mmc0 nvme scsi usb ...", where mmc1 is the SD card and mmc0
+// the eMMC.  On some boards, and in some U-Boot builds, it is the other way
+// round (/aliases in U-Boot's device tree): the caller sorts them then.
 //
 typedef enum {
   BootEntryDriveUnknown,
@@ -91,7 +92,7 @@ typedef struct {
 
 /**
   The drives with something BootEntryUBootSystemIsHere () counts, one entry a
-  kind of drive, in U-Boot's order.
+  kind of drive, in the order of BOOT_ENTRY_DRIVE.
 
   Sure is FALSE for a Linux file system that cannot be opened and has no
   Armbian label, and for a partition U-Boot's bootflow passes over: on a disk
@@ -113,7 +114,7 @@ BootEntryUBootSystems (
   );
 
 /**
-  Which of Systems does U-Boot start?
+  Which of Systems, in the order U-Boot looks at them, does it start?
 
   @return  its index, or Count when that cannot be told: there is none, its
            drive is not known, or one that it may start comes before
