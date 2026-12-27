@@ -23,6 +23,16 @@
 #define SYSTEM_LIST_MAX  16
 
 //
+// Says where an entry leads: an arrow, drawn on a screen, ">>" or "<<" on a
+// text console.
+//
+typedef enum {
+  SystemListNoMark,   // it starts something
+  SystemListOpens,    // another list or a menu: at the right end of the row
+  SystemListBack      // back to the list before: in front of the name
+} SYSTEM_LIST_MARK;
+
+//
 // Texts may have the \wide and \narrow markers of HII strings.
 //
 typedef struct {
@@ -31,6 +41,7 @@ typedef struct {
   CONST CHAR16    *Note;        // dimmer, behind the name, or NULL
   CONST CHAR16    *ShortNote;   // or NULL
   BOOLEAN         NewGroup;     // a gap before it
+  UINT8           Mark;         // SYSTEM_LIST_MARK
 } SYSTEM_LIST_ITEM;
 
 typedef struct {

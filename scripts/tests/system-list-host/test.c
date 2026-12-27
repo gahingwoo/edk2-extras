@@ -97,9 +97,12 @@ fill (LS_INPUT *In, LS_ITEM *Items, int Language, ls_u32 Systems, const ls_u16 *
   Items[I].Note      = T[4];
   Items[I].ShortNote = T[5];
   Items[I].NewGroup  = 1;
+  Items[I].Mark      = LS_OPENS;
   Items[I + 1].Name  = T[6];
+  Items[I + 1].Mark  = LS_BACK;
   Items[I + 2].Name      = T[7];
   Items[I + 2].ShortName = T[8];
+  Items[I + 2].Mark      = LS_OPENS;
   In->Title     = T[0];
   In->Countdown = T[1];
   In->Hint      = T[2];
@@ -171,7 +174,7 @@ static void
 paint (const LS_INPUT *In, const LS_LAYOUT *L)
 {
   LS_CANVAS  C;
-  ls_u32     *Logo, I, Cut;
+  ls_u32     *Logo, I, Cut, X, Lit, Cell = LS_CELL_W * L->Scale;
 
   C.Pixels = malloc (L->BoxW * L->RowH * 4);
   C.W      = L->BoxW;
@@ -187,6 +190,20 @@ paint (const LS_INPUT *In, const LS_LAYOUT *L)
     }
 
     CHECK (Cut == C.H);
+
+    /* the arrow is there, whole, and the text ends before it */
+    if (In->Items[I].Mark != 0) {
+      X   = L->TextX - L->BoxX + ((In->Items[I].Mark == LS_OPENS) ? L->TextW - Cell : LS_NUMBER * Cell);
+      Lit = 0;
+      for (Cut = 0; Cut < C.W * C.H; Cut++) {
+        if (C.Pixels[Cut] != C.Pixels[0]) {
+          Lit += (Cut % C.W >= X) && (Cut % C.W < X + Cell);
+          CHECK ((Cut % C.W < X - Cell) || (Cut % C.W >= X) || (In->Items[I].Mark == LS_BACK));
+        }
+      }
+
+      CHECK (Lit == (8 * L->Scale + 1) * 2 * L->Scale);
+    }
   }
 
   free (C.Pixels);
@@ -279,6 +296,11 @@ main (void)
           places (&In, &L);
           if (!(Flags & 6)) {
             paint (&In, &L);
+          }
+
+          /* No line of a list there is on a board is cut on the TaishanPi's panel. */
+          if (!(Flags & 8) && (In.ScreenW == 800) && (In.ScreenH == 1280)) {
+            CHECK ((L.Scale == 2) && (LsWidest (&In, L.Short) * L.Scale <= L.TextW));
           }
 
           /* What the owner asked for. */

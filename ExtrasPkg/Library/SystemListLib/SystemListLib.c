@@ -35,6 +35,7 @@
 #include "ListScreen.h"
 
 STATIC_ASSERT (SYSTEM_LIST_MAX == LS_MAX_ITEMS, "SystemListLib.h and ListScreen.h");
+STATIC_ASSERT ((SystemListOpens == LS_OPENS) && (SystemListBack == LS_BACK), "SystemListLib.h and ListScreen.h");
 STATIC_ASSERT (EFI_GLYPH_HEIGHT == LS_CELL_H, "ListScreen.h cells");
 STATIC_ASSERT (EFI_GLYPH_WIDTH == LS_CELL_W, "ListScreen.h cells");
 STATIC_ASSERT (sizeof (EFI_GRAPHICS_OUTPUT_BLT_PIXEL) == sizeof (ls_u32), "ListScreen.h pixels");
@@ -274,6 +275,7 @@ ListOpenScreen (
     View->Items[Index].Note      = List->Items[Index].Note;
     View->Items[Index].ShortNote = List->Items[Index].ShortNote;
     View->Items[Index].NewGroup  = List->Items[Index].NewGroup;
+    View->Items[Index].Mark      = List->Items[Index].Mark;
   }
 
   In            = &View->In;
@@ -735,10 +737,18 @@ ListTextRow (
 
   Item = &View->List->Items[Index];
   UnicodeSPrint (Line, sizeof (Line), L"%c %d. ", (Index == View->Choice) ? L'>' : L' ', (INT32)Index + 1);
+  if (Item->Mark == SystemListBack) {
+    ListAppend (Line, L"<< ");
+  }
+
   ListAppend (Line, Item->Name);
   if (Item->Note != NULL) {
     ListAppend (Line, L"  ");
     ListAppend (Line, Item->Note);
+  }
+
+  if (Item->Mark == SystemListOpens) {
+    ListAppend (Line, L"  >>");
   }
 
   ListTextLine (View, Row, Line, Index == View->Choice);

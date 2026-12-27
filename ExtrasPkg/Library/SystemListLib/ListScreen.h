@@ -13,8 +13,9 @@
  *
  *  [ 1  Name   note             ]  <- the bar: the entry Enter starts
  *    2  Name
+ *    3  Name   note            >     (a drawn arrow: it opens another list)
  *
- *    3  Name                       (a new group: half a row lower)
+ *    4  Name                       (a new group: half a row lower)
  *
  *    Hint
  *
@@ -58,6 +59,10 @@ typedef unsigned char   ls_u8;
 #define LS_FINGER     24u     /* a row on a touch screen is at most Scale + 1 times this */
 #define LS_NUMBER     3u      /* cells: "1  " */
 #define LS_NOTE_GAP   2u      /* cells between a name and its note */
+#define LS_MARK       3u      /* cells for the arrow at the end of a row, with its gap */
+#define LS_MARK_BACK  2u      /* and for the one in front of a name */
+#define LS_OPENS      1u      /* LS_ITEM Mark, SYSTEM_LIST_MARK */
+#define LS_BACK       2u
 #define LS_MIN_CELLS  30u     /* of text in the box */
 #define LS_MAX_CELLS  64u
 #define LS_LOGO_CELLS 19u     /* a wide logo is not wider than this */
@@ -95,6 +100,7 @@ typedef struct {
   const ls_u16  *Note;        /* dimmer, behind the name; 0: none */
   const ls_u16  *ShortNote;   /* 0: none */
   ls_u32        NewGroup;
+  ls_u32        Mark;         /* LS_OPENS, LS_BACK or 0 */
 } LS_ITEM;
 
 typedef struct {
@@ -171,6 +177,15 @@ LsNote (
   return (Short && (Item->ShortNote != 0)) ? Item->ShortNote : Item->Note;
 }
 
+/* The cells the arrow of an entry takes. */
+LS_INLINE ls_u32
+LsMarkCells (
+  const LS_ITEM  *Item
+  )
+{
+  return (Item->Mark == LS_OPENS) ? LS_MARK : (Item->Mark == LS_BACK) ? LS_MARK_BACK : 0;
+}
+
 /* The widest line, in pixels of the font. */
 LS_INLINE ls_u32
 LsWidest (
@@ -183,7 +198,7 @@ LsWidest (
   Widest = LsMax (LsWidth (In, In->Title), LsWidth (In, In->Countdown));
   Widest = LsMax (Widest, LsWidth (In, In->Hint));
   for (Index = 0; Index < In->Count; Index++) {
-    Width = LS_NUMBER * LS_CELL_W + LsWidth (In, LsName (&In->Items[Index], Short));
+    Width = (LS_NUMBER + LsMarkCells (&In->Items[Index])) * LS_CELL_W + LsWidth (In, LsName (&In->Items[Index], Short));
     if (LsNote (&In->Items[Index], Short) != 0) {
       Width += LS_NOTE_GAP * LS_CELL_W + LsWidth (In, LsNote (&In->Items[Index], Short));
     }
@@ -616,6 +631,29 @@ LsText (
   return X;
 }
 
+/*
+ * An arrow, "<" or ">" without a stem, in the cell at X, Y: drawn, since not
+ * every font has one, and in single pixels, so that it is smooth.
+ */
+LS_INLINE void
+LsArrow (
+  LS_CANVAS  *C,
+  ls_u32     X,
+  ls_u32     Y,
+  ls_u32     Scale,
+  ls_u32     Left,
+  ls_u32     Color
+  )
+{
+  ls_u32  J, Half, Far;
+
+  Half = 4 * Scale;
+  for (J = 0; J <= 2 * Half; J++) {
+    Far = (J <= Half) ? J : 2 * Half - J;
+    LsFill (C, X + Scale + (Left ? Half - Far : Far), Y + 5 * Scale + J, 2 * Scale, 1, Color);
+  }
+}
+
 /* One entry into a canvas of BoxW x RowH. */
 LS_INLINE void
 LsPaintRow (
@@ -629,7 +667,7 @@ LsPaintRow (
   const LS_ITEM  *Item;
   const ls_u16   *Note;
   ls_u16         Number[3];
-  ls_u32         X, Room, NoteW, Dim;
+  ls_u32         X, Room, NoteW, Dim, End;
 
   Item = &In->Items[Index];
   Note = LsNote (Item, L->Short);
@@ -645,7 +683,16 @@ LsPaintRow (
   }
 
   X    += LS_NUMBER * LS_CELL_W * L->Scale;
-  Room -= LS_NUMBER * LS_CELL_W * L->Scale;
+  Room -= (LS_NUMBER + LsMarkCells (Item)) * LS_CELL_W * L->Scale;
+  End   = L->TextX - L->BoxX + L->TextW;
+  if (Item->Mark == LS_OPENS) {
+    LsArrow (C, End - LS_CELL_W * L->Scale, L->PadY, L->Scale, 0, Chosen ? LS_BAR_TEXT : LS_TEXT);
+    End -= LS_MARK * LS_CELL_W * L->Scale;
+  } else if (Item->Mark == LS_BACK) {
+    LsArrow (C, X, L->PadY, L->Scale, 1, Chosen ? LS_BAR_TEXT : LS_TEXT);
+    X += LS_MARK_BACK * LS_CELL_W * L->Scale;
+  }
+
   NoteW = (Note != 0) ? (LsWidth (In, Note) + LS_NOTE_GAP * LS_CELL_W) * L->Scale : 0;
   if (NoteW > Room / 2) {
     NoteW = Room / 2;                 /* both are too long: half each */
@@ -654,7 +701,7 @@ LsPaintRow (
   X = LsText (C, In, L->Scale, X, L->PadY, LsName (Item, L->Short), Room - NoteW, Chosen ? LS_BAR_TEXT : LS_TEXT);
   if (Note != 0) {
     X += LS_NOTE_GAP * LS_CELL_W * L->Scale;
-    LsText (C, In, L->Scale, X, L->PadY, Note, L->TextX - L->BoxX + L->TextW - X, Dim);
+    LsText (C, In, L->Scale, X, L->PadY, Note, End - X, Dim);
   }
 }
 
